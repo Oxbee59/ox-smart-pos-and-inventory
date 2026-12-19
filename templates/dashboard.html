@@ -1,113 +1,323 @@
 {% extends 'base.html' %}
 
 {% block content %}
+<style>
+/* ===== Dashboard page styles (uses variables from style.css) ===== */
+.stat-grid.five { grid-template-columns: repeat(6, 1fr); }
+@media (max-width: 1499px) { .stat-grid.five { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 760px)  { .stat-grid.five { grid-template-columns: repeat(2, 1fr); gap: 10px; } }
+.stat-grid.five .stat-card { padding: 14px; gap: 12px; }
+.stat-grid.five .stat-icon { width: 46px; height: 46px; font-size: 1.15rem; }
+.stat-grid.five .stat-value { font-size: 1.5rem; word-break: break-word; }
+.stat-grid.five .stat-label { font-size: 0.82rem; }
+@media (max-width: 760px) {
+    .stat-grid.five .stat-card { padding: 10px; gap: 8px; }
+    .stat-grid.five .stat-icon { width: 36px; height: 36px; font-size: 0.95rem; }
+    .stat-grid.five .stat-value { font-size: 1.05rem; }
+    .stat-grid.five .stat-label { font-size: 0.7rem; }
+    .stat-grid.five .stat-card.span-2 { grid-column: span 2; }
+}
+.stat-red { background: linear-gradient(135deg, #fff5f5 0%, #ffdcdc 100%); }
+.stat-red::after { background: radial-gradient(ellipse, #fca5a5, transparent 70%); }
+.stat-red .stat-icon { background: linear-gradient(135deg, #f87171, #dc2626); }
+body.dark-theme .stat-red { background: linear-gradient(135deg, #2b1216, #4a1a20); }
+.stat-hint { font-size: 0.7rem; color: var(--text-light); margin-top: 2px; }
+
+.flt-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.flt-bar .flt-left { display: flex; align-items: center; gap: 10px; }
+.flt-bar .flt-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.flt-bar input { width: auto; padding: 6px 10px; font-size: 0.8rem; }
+.flt-group { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--text-light); }
+.flt-title { font-size: 1.15rem; font-weight: 800; color: var(--text-primary); display: flex; align-items: center; gap: 8px; }
+.flt-title i { color: var(--accent); }
+.src-badge { font-size: 10px; font-family: monospace; padding: 2px 8px; border-radius: 999px; background: var(--hover-bg); color: var(--text-light); }
+.clock-chip { font-family: monospace; font-size: 0.8rem; color: var(--accent-2); font-weight: 700; }
+
+.overview-wrap { position: relative; height: 270px; }
+.overview-empty { text-align: center; color: var(--text-light); font-size: 0.85rem; padding: 60px 0; }
+.overview-total { font-size: 0.8rem; font-weight: 700; color: var(--blue); background: rgba(37,99,235,0.1); padding: 4px 12px; border-radius: 999px; }
+
+.ox-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 6px; border-bottom: 1px solid var(--border-color); border-radius: 8px; transition: background 0.15s; font-size: 0.85rem; }
+.ox-row:last-child { border-bottom: 0; }
+.ox-row:hover { background: var(--hover-bg); }
+.ox-row .r-main { color: var(--text-primary); min-width: 0; }
+.ox-row .r-sub { font-size: 0.72rem; color: var(--text-light); }
+.ox-row .r-val { font-weight: 800; white-space: nowrap; }
+.ox-empty { text-align: center; color: var(--text-light); padding: 22px 0; font-size: 0.85rem; }
+.rank { display: inline-flex; width: 24px; height: 24px; border-radius: 50%; align-items: center; justify-content: center; font-size: 0.72rem; font-weight: 800; background: var(--hover-bg); color: var(--text-secondary); margin-right: 8px; flex-shrink: 0; }
+.rank.r1 { background: #fef3c7; color: #b45309; } .rank.r2 { background: #e5e7eb; color: #374151; } .rank.r3 { background: #fde2cf; color: #9a3412; }
+
+#calTable th, #calTable td { border: 0; padding: 4px 0; background: transparent !important; text-align: center; }
+#calTable th { font-size: 0.68rem; color: var(--text-light); text-transform: none; letter-spacing: 0; font-weight: 700; }
+#calTable td { font-size: 0.78rem; cursor: pointer; border-radius: 10px; color: var(--text-primary); }
+#calTable td:hover { background: var(--hover-bg) !important; }
+#calTable td.cal-today { font-weight: 800; box-shadow: inset 0 0 0 2px #c7d2fe; }
+#calTable td.cal-sel { background: var(--grad-primary) !important; color: #fff; font-weight: 800; box-shadow: 0 4px 10px rgba(91,77,240,0.4); }
+body.dark-theme #calTable tbody tr, body.dark-theme #calTable thead { background: transparent !important; }
+body.dark-theme #calTable th { background: transparent !important; color: #7685ad !important; }
+body.dark-theme #calTable td { color: #e6ebff !important; border: 0 !important; }
+body.dark-theme #calTable td.cal-sel { color: #fff !important; }
+.cal-nav { background: var(--hover-bg); border: 0; width: 30px; height: 30px; border-radius: 9px; cursor: pointer; color: var(--text-secondary); font-weight: 700; }
+.cal-nav:hover { background: #e0e7ff; color: #4338ca; }
+
+.sys-row { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px dashed var(--border-color); font-size: 0.84rem; }
+.sys-row:last-child { border-bottom: 0; }
+.sys-row span:first-child { color: var(--text-light); }
+.sys-row span:last-child { color: var(--text-primary); font-weight: 700; text-align: right; }
+
+.dash-two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
+@media (max-width: 1000px) { .dash-two { grid-template-columns: 1fr; } }
+.dash-two > * { min-width: 0; }
+.ox-dash-grid > * { min-width: 0; }
+</style>
+
 <!-- Offline banner (hidden by default) -->
-<div id="offlineBanner" class="mb-3 md:mb-4 bg-red-100 border border-red-400 text-red-700 px-3 py-2 md:px-4 md:py-3 rounded text-sm md:text-base hidden">
+<div id="offlineBanner" class="alert alert-danger hidden">
     ⚠️ You are offline – showing cached data. Data will update when you reconnect.
 </div>
 
-<!-- Header with date range, time range and real-time clock -->
-<div class="flex flex-wrap justify-between items-center gap-3 md:gap-4 mb-4 md:mb-6">
-    <div class="flex items-center gap-2">
-        <h1 class="text-2xl md:text-3xl font-bold text-gray-800">{{ t('dashboard.title') }}</h1>
-        <span id="dataSourceBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-gray-100 text-gray-500"></span>
+<!-- ===================== HERO ===================== -->
+<section class="ox-hero">
+    <div class="ox-hero-text">
+        <h2>Welcome back, {{ current_user.username if current_user else 'there' }}!</h2>
+        <p>Your business is growing stronger!</p>
+        <a href="/analytics" class="ox-hero-btn">
+            <i class="fas fa-chart-line"></i> View Reports <i class="fas fa-arrow-right"></i>
+        </a>
     </div>
-    <div class="flex flex-wrap items-center gap-2 md:gap-4">
-        <div class="flex items-center gap-1 md:gap-2">
-            <input type="date" id="startDate" class="border border-gray-300 rounded-lg px-2 py-1 md:px-3 md:py-2 text-xs md:text-sm">
-            <span class="text-gray-500 text-xs md:text-sm">to</span>
-            <input type="date" id="endDate" class="border border-gray-300 rounded-lg px-2 py-1 md:px-3 md:py-2 text-xs md:text-sm">
+
+    <svg class="ox-hero-art" viewBox="0 0 560 200" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+            <linearGradient id="oxBar" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#ffffff" stop-opacity="0.55"/>
+                <stop offset="1" stop-color="#ffffff" stop-opacity="0.12"/>
+            </linearGradient>
+            <linearGradient id="oxScreen" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#1e3a8a"/>
+                <stop offset="1" stop-color="#0f172a"/>
+            </linearGradient>
+            <linearGradient id="oxCart" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#fde047"/>
+                <stop offset="1" stop-color="#f97316"/>
+            </linearGradient>
+            <filter id="oxShadow" x="-20%" y="-20%" width="140%" height="150%">
+                <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#0b1a5c" flood-opacity="0.45"/>
+            </filter>
+        </defs>
+        <g>
+            <rect x="20"  y="140" width="22" height="50"  rx="5" fill="url(#oxBar)"/>
+            <rect x="52"  y="122" width="22" height="68"  rx="5" fill="url(#oxBar)"/>
+            <rect x="84"  y="100" width="22" height="90"  rx="5" fill="url(#oxBar)"/>
+            <rect x="116" y="78"  width="22" height="112" rx="5" fill="url(#oxBar)"/>
+            <rect x="148" y="52"  width="22" height="138" rx="5" fill="url(#oxBar)"/>
+        </g>
+        <polyline points="20,128 70,104 104,112 150,66 196,40" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"/>
+        <polygon points="204,32 180,36 198,54" fill="#ffffff"/>
+        <g fill="#fde047"><circle cx="70" cy="104" r="5"/><circle cx="104" cy="112" r="5"/><circle cx="150" cy="66" r="5"/></g>
+        <g filter="url(#oxShadow)">
+            <rect x="326" y="150" width="26" height="22" rx="4" fill="#1e293b"/>
+            <rect x="294" y="168" width="90" height="14" rx="7" fill="#0f172a"/>
+            <g transform="rotate(-6 340 100)">
+                <rect x="250" y="40" width="180" height="116" rx="14" fill="#0f172a" stroke="#334155" stroke-width="3"/>
+                <rect x="260" y="50" width="160" height="96" rx="8" fill="url(#oxScreen)"/>
+                <rect x="270" y="60" width="34" height="22" rx="5" fill="#f43f5e"/>
+                <rect x="310" y="60" width="34" height="22" rx="5" fill="#f59e0b"/>
+                <rect x="350" y="60" width="34" height="22" rx="5" fill="#22c55e"/>
+                <rect x="270" y="88" width="34" height="22" rx="5" fill="#8b5cf6"/>
+                <rect x="310" y="88" width="34" height="22" rx="5" fill="#06b6d4"/>
+                <rect x="350" y="88" width="34" height="22" rx="5" fill="#3b82f6"/>
+                <rect x="270" y="116" width="114" height="16" rx="5" fill="#ffffff" opacity="0.18"/>
+                <rect x="276" y="121" width="50" height="6" rx="3" fill="#ffffff" opacity="0.75"/>
+                <rect x="390" y="60" width="22" height="72" rx="5" fill="#ffffff" opacity="0.1"/>
+            </g>
+        </g>
+        <g filter="url(#oxShadow)">
+            <rect x="436" y="116" width="62" height="62" rx="10" fill="#111827" stroke="#334155" stroke-width="2"/>
+            <rect x="446" y="94" width="42" height="30" rx="3" fill="#ffffff" opacity="0.95"/>
+            <rect x="452" y="101" width="28" height="3" rx="1.5" fill="#94a3b8"/>
+            <rect x="452" y="108" width="22" height="3" rx="1.5" fill="#94a3b8"/>
+            <rect x="452" y="115" width="26" height="3" rx="1.5" fill="#94a3b8"/>
+            <rect x="446" y="134" width="42" height="6" rx="3" fill="#1f2937"/>
+        </g>
+        <g transform="translate(486 18)" filter="url(#oxShadow)">
+            <path d="M4 10 H20 L34 56 H78 L90 22 H28" fill="none" stroke="url(#oxCart)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M30 28 H84 L76 48 H38 Z" fill="#ffffff" opacity="0.2"/>
+            <line x1="44" y1="24" x2="49" y2="50" stroke="url(#oxCart)" stroke-width="4" stroke-linecap="round"/>
+            <line x1="60" y1="24" x2="62" y2="50" stroke="url(#oxCart)" stroke-width="4" stroke-linecap="round"/>
+            <line x1="76" y1="24" x2="74" y2="50" stroke="url(#oxCart)" stroke-width="4" stroke-linecap="round"/>
+            <circle cx="44" cy="70" r="7" fill="url(#oxCart)"/>
+            <circle cx="72" cy="70" r="7" fill="url(#oxCart)"/>
+        </g>
+        <g fill="#ffffff" opacity="0.85"><circle cx="232" cy="30" r="3"/><circle cx="520" cy="150" r="2.5"/><circle cx="210" cy="120" r="2"/></g>
+    </svg>
+</section>
+
+<!-- ===================== FILTER BAR ===================== -->
+<div class="ox-panel flt-bar tone-violet">
+    <div class="flt-left">
+        <div class="flt-title"><i class="fas fa-tachometer-alt"></i> {{ t('dashboard.title') }}</div>
+        <span id="dataSourceBadge" class="src-badge"></span>
+    </div>
+    <div class="flt-right">
+        <div class="flt-group">
+            <input type="date" id="startDate">
+            <span>to</span>
+            <input type="date" id="endDate">
         </div>
-        <div class="flex items-center gap-1 md:gap-2">
-            <input type="time" id="startTime" class="border border-gray-300 rounded-lg px-2 py-1 md:px-3 md:py-2 text-xs md:text-sm" step="60">
-            <span class="text-gray-500 text-xs md:text-sm">to</span>
-            <input type="time" id="endTime" class="border border-gray-300 rounded-lg px-2 py-1 md:px-3 md:py-2 text-xs md:text-sm" step="60">
+        <div class="flt-group">
+            <input type="time" id="startTime" step="60">
+            <span>to</span>
+            <input type="time" id="endTime" step="60">
         </div>
-        <button id="applyFilterBtn" class="bg-teal-500 hover:bg-teal-600 text-white px-2.5 py-1 md:px-4 md:py-2 rounded-lg text-xs md:text-sm">{{ t('dashboard.apply_filter') }}</button>
-        <span id="clock" class="text-gray-500 font-mono text-xs md:text-sm"></span>
+        <button id="applyFilterBtn" class="pill-btn">{{ t('dashboard.apply_filter') }}</button>
+        <span id="clock" class="clock-chip"></span>
     </div>
 </div>
 
-<!-- KPI Cards -->
-<div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2 md:gap-4 mb-4 md:mb-6">
-    <div class="bg-white rounded-xl shadow-md p-2 md:p-4">
-        <p class="text-gray-500 text-[10px] md:text-sm">{{ t('dashboard.kpi.total_sales') }}</p>
-        <p id="salesValue" class="text-base md:text-2xl font-bold text-indigo-600">{{ settings.currency_symbol if settings else '₵' }}0</p>
+<!-- ===================== KPI CARDS ===================== -->
+<div class="stat-grid five">
+    <div class="stat-card stat-blue">
+        <div class="stat-icon"><i class="fas fa-shopping-cart"></i></div>
+        <div>
+            <div class="stat-label">{{ t('dashboard.kpi.total_sales') }}</div>
+            <div id="salesValue" class="stat-value">{{ settings.currency_symbol if settings else '₵' }}0</div>
+            <div class="stat-hint">Selected period</div>
+        </div>
+    </div>
+    <div class="stat-card stat-purple">
+        <div class="stat-icon"><i class="fas fa-box"></i></div>
+        <div>
+            <div class="stat-label">{{ t('dashboard.kpi.total_products') }}</div>
+            <div id="productsValue" class="stat-value">0</div>
+            <div class="stat-hint">In your catalogue</div>
+        </div>
+    </div>
+    <div class="stat-card stat-orange">
+        <div class="stat-icon"><i class="fas fa-layer-group"></i></div>
+        <div>
+            <div class="stat-label">{{ t('dashboard.kpi.total_batches') }}</div>
+            <div id="batchesValue" class="stat-value">0</div>
+            <div class="stat-hint">Purchase batches</div>
+        </div>
     </div>
     {% if current_user and current_user.role == 'admin' %}
-    <div class="bg-white rounded-xl shadow-md p-2 md:p-4">
-        <p class="text-gray-500 text-[10px] md:text-sm">{{ t('dashboard.kpi.total_profit') }}</p>
-        <p id="profitValue" class="text-base md:text-2xl font-bold text-green-600">{{ settings.currency_symbol if settings else '₵' }}0</p>
+    <div class="stat-card stat-cyan">
+        <div class="stat-icon"><i class="fas fa-coins"></i></div>
+        <div>
+            <div class="stat-label">{{ t('dashboard.kpi.total_profit') }}</div>
+            <div id="profitValue" class="stat-value">{{ settings.currency_symbol if settings else '₵' }}0</div>
+            <div class="stat-hint">Selected period</div>
+        </div>
     </div>
     {% endif %}
-    <div class="bg-white rounded-xl shadow-md p-2 md:p-4">
-        <p class="text-gray-500 text-[10px] md:text-sm">{{ t('dashboard.kpi.total_products') }}</p>
-        <p id="productsValue" class="text-base md:text-2xl font-bold text-blue-600">0</p>
+    <div class="stat-card stat-red span-2">
+        <div class="stat-icon"><i class="fas fa-exclamation-triangle"></i></div>
+        <div>
+            <div class="stat-label">{{ t('dashboard.kpi.low_stock') }}</div>
+            <div id="lowStockValue" class="stat-value">0</div>
+            <div class="stat-hint">{{ t('dashboard.kpi.low_stock_hint', n=(settings.low_stock_threshold if settings else 10)) }}</div>
+        </div>
     </div>
-    <div class="bg-white rounded-xl shadow-md p-2 md:p-4">
-        <p class="text-gray-500 text-[10px] md:text-sm">{{ t('dashboard.kpi.total_batches') }}</p>
-        <p id="batchesValue" class="text-base md:text-2xl font-bold text-purple-600">0</p>
-    </div>
-    <div class="bg-white rounded-xl shadow-md p-2 md:p-4 col-span-2 md:col-span-1">
-        <p class="text-gray-500 text-[10px] md:text-sm">{{ t('dashboard.kpi.low_stock') }}</p>
-        <p id="lowStockValue" class="text-base md:text-2xl font-bold text-red-600">0</p>
-        <p class="text-[9px] text-gray-400 mt-0.5">{{ t('dashboard.kpi.low_stock_hint', n=(settings.low_stock_threshold if settings else 10)) }}</p>
+    <div class="stat-card stat-purple span-2" id="allTimeCard" role="button" tabindex="0" aria-pressed="false" style="cursor:pointer">
+        <div class="stat-icon"><i class="fas fa-infinity"></i></div>
+        <div>
+            <div class="stat-label">View</div>
+            <div id="allTimeValue" class="stat-value">All Time</div>
+            <div id="allTimeHint" class="stat-hint">Tap to show all data</div>
+        </div>
     </div>
 </div>
 
-<!-- Top Products & Low Stock Split -->
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6 mb-4 md:mb-6">
-    <div class="bg-white rounded-xl shadow-md p-3 md:p-4 flex flex-col">
-        <h2 class="text-base md:text-xl font-semibold mb-2 md:mb-3">{{ t('dashboard.top_products') }}</h2>
-        <div id="topProductsList" class="flex-1 max-h-60 md:max-h-80 overflow-y-auto space-y-1 md:space-y-2 pr-2"></div>
-        <p class="text-[10px] md:text-xs text-gray-400 mt-1 md:mt-2">{{ t('dashboard.note.top_products') }}</p>
-    </div>
-
-    {% set low_stock_category = 'all' %}
-    {% include '_low_stock_split.html' %}
-</div>
-
-<!-- Pie Chart & Sales History -->
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
-    <!-- Pie Chart -->
-    <div class="bg-white rounded-xl shadow-md p-3 md:p-4">
-        <h2 class="text-base md:text-xl font-semibold mb-2 md:mb-3">{{ t('dashboard.pie.title') }}</h2>
-        <div id="pieChartContainer" class="w-full mx-auto" style="height: 280px; max-height: 280px; position: relative;">
-            <canvas id="pieChart" style="width: 100% !important; height: 100% !important;"></canvas>
-        </div>
-        <div id="pieChartOfflineMsg" class="text-gray-500 text-center text-sm hidden">{{ t('dashboard.pie.offline') }}</div>
-    </div>
-    <!-- Sales History with Calendar -->
-    <div class="bg-white rounded-xl shadow-md p-3 md:p-4 flex flex-col">
-        <div class="flex justify-between items-center mb-2 md:mb-3">
-            <h2 class="text-base md:text-xl font-semibold">{{ t('dashboard.sales_history') }}</h2>
-            <div class="flex items-center gap-1 md:gap-2">
-                <button id="todayHistoryBtn" class="bg-teal-500 hover:bg-teal-600 text-white px-2 py-0.5 md:px-3 md:py-1 rounded-lg text-xs md:text-sm">{{ t('dashboard.today') }}</button>
+<!-- ===================== SALES OVERVIEW + SALES HISTORY ===================== -->
+<div class="ox-dash-grid">
+    <div class="ox-panel tone-blue">
+        <div class="ox-panel-head">
+            <div class="ox-panel-title"><i class="fas fa-chart-bar"></i> Sales Overview</div>
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <span id="overviewTotal" class="overview-total"></span>
+                <div class="range-tabs" id="overviewTabs">
+                    <button type="button" data-range="7d" class="active">7 Days</button>
+                    <button type="button" data-range="30d">30 Days</button>
+                    <button type="button" data-range="month">This Month</button>
+                    <button type="button" data-range="year">This Year</button>
+                </div>
             </div>
         </div>
-        <!-- Calendar -->
-        <div id="calendarContainer" class="mb-3 md:mb-4">
-            <div class="flex justify-between items-center mb-1 md:mb-2">
-                <button id="prevMonthBtn" class="bg-gray-200 hover:bg-gray-300 px-2 py-0.5 md:px-3 md:py-1 rounded text-xs md:text-sm">&larr;</button>
-                <span id="calendarMonthYear" class="font-semibold text-sm md:text-base"></span>
-                <button id="nextMonthBtn" class="bg-gray-200 hover:bg-gray-300 px-2 py-0.5 md:px-3 md:py-1 rounded text-xs md:text-sm">&rarr;</button>
+        <div id="overviewWrap" class="overview-wrap"><canvas id="overviewChart"></canvas></div>
+        <div id="overviewEmpty" class="overview-empty hidden">No sales recorded for this range</div>
+    </div>
+
+    <div class="ox-panel tone-violet" style="display:flex; flex-direction:column;">
+        <div class="ox-panel-head">
+            <div class="ox-panel-title"><i class="fas fa-history"></i> {{ t('dashboard.sales_history') }}</div>
+            <button id="todayHistoryBtn" class="pill-btn">{{ t('dashboard.today') }}</button>
+        </div>
+        <div id="calendarContainer" style="margin-bottom:10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <button id="prevMonthBtn" class="cal-nav">&larr;</button>
+                <span id="calendarMonthYear" style="font-weight:800; font-size:0.9rem; color:var(--text-primary);"></span>
+                <button id="nextMonthBtn" class="cal-nav">&rarr;</button>
             </div>
-            <table class="w-full text-center border-collapse" id="calTable">
+            <table class="w-full" id="calTable" style="border-collapse:collapse;">
                 <thead>
-                    <tr>
-                        <th class="text-[8px] md:text-xs text-gray-500 py-0.5 md:py-1">Su</th>
-                        <th class="text-[8px] md:text-xs text-gray-500 py-0.5 md:py-1">Mo</th>
-                        <th class="text-[8px] md:text-xs text-gray-500 py-0.5 md:py-1">Tu</th>
-                        <th class="text-[8px] md:text-xs text-gray-500 py-0.5 md:py-1">We</th>
-                        <th class="text-[8px] md:text-xs text-gray-500 py-0.5 md:py-1">Th</th>
-                        <th class="text-[8px] md:text-xs text-gray-500 py-0.5 md:py-1">Fr</th>
-                        <th class="text-[8px] md:text-xs text-gray-500 py-0.5 md:py-1">Sa</th>
-                    </tr>
+                    <tr><th>Su</th><th>Mo</th><th>Tu</th><th>We</th><th>Th</th><th>Fr</th><th>Sa</th></tr>
                 </thead>
                 <tbody id="calendarBody"></tbody>
             </table>
         </div>
-        <div id="salesHistoryList" class="flex-1 max-h-48 md:max-h-72 overflow-y-auto space-y-1 md:space-y-2 pr-2"></div>
+        <div id="salesHistoryList" style="flex:1; max-height:210px; overflow-y:auto; padding-right:4px;"></div>
+    </div>
+</div>
+
+<!-- ===================== TOP PRODUCTS + LOW STOCK ===================== -->
+<div class="dash-two">
+    <div class="ox-panel tone-amber" style="display:flex; flex-direction:column; margin-bottom:0;">
+        <div class="ox-panel-head">
+            <div class="ox-panel-title"><i class="fas fa-trophy"></i> {{ t('dashboard.top_products') }}</div>
+        </div>
+        <div id="topProductsList" style="flex:1; max-height:300px; overflow-y:auto; padding-right:4px;"></div>
+        <p class="stat-hint" style="margin-top:8px;">{{ t('dashboard.note.top_products') }}</p>
+    </div>
+
+    <div class="low-wrap">
+        {% set low_stock_category = 'all' %}
+        {% include '_low_stock_split.html' %}
+    </div>
+</div>
+
+<!-- ===================== PIE + QUICK ACTIONS + SYSTEM INFO ===================== -->
+<div class="ox-dash-grid three">
+    <div class="ox-panel tone-cyan">
+        <div class="ox-panel-head">
+            <div class="ox-panel-title"><i class="fas fa-chart-pie"></i> {{ t('dashboard.pie.title') }}</div>
+        </div>
+        <div id="pieChartContainer" class="w-full" style="height: 260px; max-height: 260px; position: relative;">
+            <canvas id="pieChart" style="width: 100% !important; height: 100% !important;"></canvas>
+        </div>
+        <div id="pieChartOfflineMsg" class="ox-empty hidden">{{ t('dashboard.pie.offline') }}</div>
+    </div>
+
+    <div class="ox-panel tone-amber">
+        <div class="ox-panel-head">
+            <div class="ox-panel-title"><i class="fas fa-bolt" style="color:#f59e0b;"></i> Quick Actions</div>
+        </div>
+        <div class="qa-grid" style="grid-template-columns: repeat(2, 1fr);">
+            <a href="/sales" class="qa-btn qa-blue"><i class="fas fa-cash-register"></i> New Sale</a>
+            <a href="/products" class="qa-btn qa-purple"><i class="fas fa-boxes"></i><span>View Products<small>&amp; Batches</small></span></a>
+            <a href="/purchases" class="qa-btn qa-orange"><i class="fas fa-cart-plus"></i><span>Add Purchase</span></a>
+            <a href="/analytics" class="qa-btn qa-navy"><i class="fas fa-chart-bar"></i> View Reports</a>
+        </div>
+    </div>
+
+    <div class="ox-panel tone-green">
+        <div class="ox-panel-head">
+            <div class="ox-panel-title"><i class="fas fa-info-circle" style="color:#16a34a;"></i> System Information</div>
+        </div>
+        <div class="sys-row"><span>Mode</span><span id="sysMode">--</span></div>
+        <div class="sys-row"><span>Connection</span><span id="sysConn">--</span></div>
+        <div class="sys-row"><span>Last sync</span><span id="sysSync">--</span></div>
+        <div class="sys-row"><span>Currency</span><span>{{ settings.currency_code if settings else 'GHS' }} ({{ settings.currency_symbol if settings else '₵' }})</span></div>
+        <div class="sys-row"><span>Signed in as</span><span>{{ current_user.username if current_user else '-' }}</span></div>
     </div>
 </div>
 
@@ -120,7 +330,7 @@
     //  APK GATE + MODE FLAGS
     // ============================================================
     const IS_APK = (typeof OX_ENV !== 'undefined') && !!OX_ENV.useLocalDb;
-    const IS_ADMIN = {{ 'true' if (current_user and current_user.role == 'admin') else 'false' }};
+    const IS_ADMIN = '{{ "true" if (current_user and current_user.role == "admin") else "false" }}' === 'true';
 
     const T = {
         no_top_products: '{{ t("dashboard.no_top_products")|e }}',
@@ -153,8 +363,22 @@
         window.addEventListener('online',  updateOfflineBanner);
         window.addEventListener('offline', updateOfflineBanner);
 
+        // ---------- system info panel ----------
+        function updateSysInfo() {
+            _setText('sysMode', IS_APK ? 'APK (local database)' : 'Web (live API)');
+            _setText('sysConn', navigator.onLine ? 'Online' : 'Offline');
+            let last = 0;
+            try { last = parseInt(localStorage.getItem('lastSyncTime') || '0', 10); } catch (e) {}
+            _setText('sysSync', last ? new Date(last).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Not yet');
+        }
+        window.addEventListener('online',  updateSysInfo);
+        window.addEventListener('offline', updateSysInfo);
+        window.addEventListener('ox:data-synced', updateSysInfo);
+
         // ---------- state ----------
         let pieChart = null;
+        let overviewChart = null;
+        let overviewRange = '7d';
         let lowStockShown = false;
         let startDate = null, endDate = null;
         let startTime = null, endTime = null;
@@ -187,6 +411,10 @@
             }
             return colors;
         }
+        function localYMD(d) {
+            return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        }
+        function isDark() { return document.body.classList.contains('dark-theme'); }
 
         function updateClock() {
             const clockEl = document.getElementById('clock');
@@ -196,8 +424,23 @@
             setTimeout(updateClock, 1000);
         }
         updateClock();
+        updateSysInfo();
+
+        let allTime = false;
+        function setAllTime(on) {
+            allTime = on;
+            document.getElementById('allTimeValue').textContent = on ? 'Normal' : 'All Time';
+            document.getElementById('allTimeHint').textContent = on ? 'Showing all time. Tap to go back' : 'Tap to show all data';
+            document.getElementById('allTimeCard').setAttribute('aria-pressed', String(on));
+            document.querySelectorAll('.stat-blue .stat-hint, .stat-cyan .stat-hint').forEach(el => el.textContent = on ? 'All time' : 'Selected period');
+        }
+        function toggleAllTime() { setAllTime(!allTime); loadDashboard(); }
+        const atCard = document.getElementById('allTimeCard');
+        atCard.addEventListener('click', toggleAllTime);
+        atCard.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleAllTime(); } });
 
         function getDateTimeRange() {
+            if (allTime) return { start_datetime: '2000-01-01 00:00:00', end_datetime: '2999-12-31 23:59:59' };
             let startDateTime = null, endDateTime = null;
             if (startDate) startDateTime = startTime ? `${startDate} ${startTime}:00` : `${startDate} 00:00:00`;
             if (endDate)   endDateTime   = endTime   ? `${endDate} ${endTime}:00`       : `${endDate} 23:59:59`;
@@ -224,20 +467,19 @@
                     const dateStr = new Date(year, month, d).toISOString().split('T')[0];
                     const isSelected = (selectedDate === dateStr);
                     const isToday = (dateStr === todayStr);
-                    let cls = 'p-0.5 md:p-1 rounded cursor-pointer hover:bg-blue-100 text-xs md:text-sm ';
-                    if (isSelected)      cls += 'bg-blue-500 text-white hover:bg-blue-600 ';
-                    else if (isToday)    cls += 'bg-gray-200 font-bold ';
+                    let cls = '';
+                    if (isSelected)   cls = 'cal-sel';
+                    else if (isToday) cls = 'cal-today';
                     html += `<td class="${cls}" data-date="${dateStr}">${d}</td>`;
                     if ((firstDay + d) % 7 === 0) html += '</tr><tr>';
                 }
                 html += '</tr>';
                 tbody.innerHTML = html;
-                console.log('[calendar] rendered', daysInMonth, 'days for', month + 1, '/', year);
 
                 tbody.querySelectorAll('td[data-date]').forEach(td => {
                     td.addEventListener('click', function () {
                         const newDate = this.dataset.date;
-                        startDate = newDate; endDate = newDate;
+                        setAllTime(false); startDate = newDate; endDate = newDate;
                         startTime = ''; endTime = '';
                         selectedDate = newDate;
                         const sd = document.getElementById('startDate');
@@ -276,7 +518,7 @@
             const todayBtn = document.getElementById('todayHistoryBtn');
             if (todayBtn) todayBtn.addEventListener('click', function () {
                 const today = new Date().toISOString().split('T')[0];
-                startDate = today; endDate = today;
+                setAllTime(false); startDate = today; endDate = today;
                 startTime = ''; endTime = '';
                 selectedDate = today;
                 const sd = document.getElementById('startDate');
@@ -296,8 +538,147 @@
 
             const applyBtn = document.getElementById('applyFilterBtn');
             if (applyBtn) applyBtn.addEventListener('click', applyFilter);
+
+            const tabs = document.getElementById('overviewTabs');
+            if (tabs) tabs.addEventListener('click', function (e) {
+                const btn = e.target.closest('button[data-range]');
+                if (!btn) return;
+                tabs.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                overviewRange = btn.dataset.range;
+                loadOverview();
+            });
         } catch (e) {
             console.error('[dashboard] button setup failed:', e);
+        }
+
+        // ============================================================
+        //  SALES OVERVIEW (bar + line chart, independent of the filter)
+        // ============================================================
+        function overviewBounds(key) {
+            const end = new Date();
+            let start = new Date();
+            if (key === '7d')         start.setDate(end.getDate() - 6);
+            else if (key === '30d')   start.setDate(end.getDate() - 29);
+            else if (key === 'month') start = new Date(end.getFullYear(), end.getMonth(), 1);
+            else if (key === 'year')  start = new Date(end.getFullYear(), 0, 1);
+            return {
+                start_datetime: localYMD(start) + ' 00:00:00',
+                end_datetime:   localYMD(end)   + ' 23:59:59'
+            };
+        }
+
+        async function fetchOverviewData(key) {
+            const range = overviewBounds(key);
+            if (IS_APK) {
+                try { return (await OX_DATA.dashboard.salesHistory(range)) || []; }
+                catch (e) { console.warn('[overview] OX_DATA failed:', e); return []; }
+            }
+            const cacheKey = 'dashboard_overview_' + key;
+            if (navigator.onLine) {
+                try {
+                    const p = new URLSearchParams(range);
+                    const res = await fetch('/api/dashboard/sales_history?' + p.toString());
+                    if (res.ok) {
+                        const data = (await res.json()) || [];
+                        try { await db.cache.put({ key: cacheKey, value: data, timestamp: Date.now() }); } catch (e) {}
+                        return data;
+                    }
+                } catch (e) { console.warn('[overview] API failed:', e); }
+            }
+            try {
+                if (typeof db !== 'undefined' && db) {
+                    const c = await db.cache.get(cacheKey);
+                    if (c) return c.value || [];
+                }
+            } catch (e) {}
+            return [];
+        }
+
+        function renderOverview(items, key) {
+            const canvas = document.getElementById('overviewChart');
+            const wrap   = document.getElementById('overviewWrap');
+            const empty  = document.getElementById('overviewEmpty');
+            if (!canvas || !wrap || !empty) return;
+            if (overviewChart) { try { overviewChart.destroy(); } catch (e) {} overviewChart = null; }
+
+            let rows = (items || []).map(i => ({ date: String(i.date || ''), total: parseFloat(i.total_sales) || 0 }));
+            rows.sort((a, b) => a.date.localeCompare(b.date));
+
+            if (key === 'year') {
+                const byMonth = {};
+                rows.forEach(r => { const m = r.date.slice(0, 7); byMonth[m] = (byMonth[m] || 0) + r.total; });
+                rows = Object.keys(byMonth).sort().map(m => ({ date: m + '-01', total: byMonth[m] }));
+            }
+
+            const total = rows.reduce((s, r) => s + r.total, 0);
+            _setText('overviewTotal', rows.length ? 'Total: ' + formatMoney(total) : '');
+
+            if (!rows.length) {
+                wrap.classList.add('hidden'); empty.classList.remove('hidden'); return;
+            }
+            if (typeof Chart === 'undefined') {
+                empty.textContent = 'Chart library unavailable';
+                wrap.classList.add('hidden'); empty.classList.remove('hidden'); return;
+            }
+            wrap.classList.remove('hidden'); empty.classList.add('hidden');
+
+            const labels = rows.map(r => {
+                const d = new Date(r.date + 'T00:00:00');
+                if (isNaN(d.getTime())) return r.date;
+                return key === 'year'
+                    ? d.toLocaleDateString('en-GB', { month: 'short' })
+                    : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+            });
+            const values = rows.map(r => r.total);
+
+            try {
+                const ctx = canvas.getContext('2d');
+                const grad = ctx.createLinearGradient(0, 0, 0, 260);
+                grad.addColorStop(0, '#3b82f6');
+                grad.addColorStop(1, '#1d4ed8');
+                const txt  = isDark() ? '#a5b1d4' : '#475569';
+                const grid = isDark() ? 'rgba(148,163,184,0.15)' : 'rgba(148,163,184,0.25)';
+
+                overviewChart = new Chart(ctx, {
+                    data: {
+                        labels,
+                        datasets: [
+                            { type: 'bar',  label: 'Sales', data: values, backgroundColor: grad, borderRadius: 8, maxBarThickness: 46, order: 2 },
+                            { type: 'line', label: 'Trend', data: values, borderColor: '#2563eb', backgroundColor: '#2563eb',
+                              borderWidth: 2, tension: 0.35, pointRadius: 4, pointBackgroundColor: '#fff', pointBorderColor: '#2563eb', pointBorderWidth: 2, order: 1 }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: { callbacks: { label: c => ' ' + formatMoney(c.parsed.y) } }
+                        },
+                        scales: {
+                            x: { grid: { display: false }, ticks: { color: txt, font: { size: 11 }, maxRotation: 0, autoSkip: true } },
+                            y: { beginAtZero: true, grid: { color: grid }, ticks: { color: txt, font: { size: 11 } } }
+                        }
+                    }
+                });
+            } catch (e) {
+                console.error('[overview] chart render failed:', e);
+                wrap.classList.add('hidden');
+                empty.textContent = 'Chart error';
+                empty.classList.remove('hidden');
+            }
+        }
+
+        async function loadOverview() {
+            try {
+                if (typeof db === 'undefined' || !db) { renderOverview([], overviewRange); return; }
+                const items = await fetchOverviewData(overviewRange);
+                renderOverview(items, overviewRange);
+            } catch (e) {
+                console.warn('[overview] load failed:', e);
+                renderOverview([], overviewRange);
+            }
         }
 
         // ---------- MAIN LOAD ----------
@@ -306,12 +687,12 @@
 
             if (typeof db === 'undefined' || !db) {
                 console.warn('[dashboard] Dexie not available — showing empty');
-                // Still render calendar and empty states
                 renderEmptyStates();
                 return;
             }
 
             updateOfflineBanner();
+            updateSysInfo();
 
             let summary = null;
             let topProducts = [];
@@ -418,19 +799,22 @@
                 if (topProducts && topProducts.length) {
                     topProducts.forEach((p, index) => {
                         const div = document.createElement('div');
-                        div.className = 'border-b pb-1 flex justify-between items-center hover:bg-gray-50 p-1 rounded transition-colors text-xs md:text-sm';
-                        let medal = '';
-                        if (index === 0) medal = '🥇 ';
-                        else if (index === 1) medal = '🥈 ';
-                        else if (index === 2) medal = '🥉 ';
+                        div.className = 'ox-row';
+                        const rankCls = index < 3 ? ' r' + (index + 1) : '';
                         div.innerHTML = `
-                            <span>${medal}<strong class="text-indigo-700">${escapeHtml(p.name)}</strong> <span class="text-gray-600 text-[10px] md:text-xs">(${escapeHtml(p.brand || '')} | ${escapeHtml(p.category || '')})</span></span>
-                            <span class="font-bold text-indigo-600 text-xs md:text-sm">${p.qty || 0} sold</span>
+                            <div class="r-main" style="display:flex; align-items:center;">
+                                <span class="rank${rankCls}">${index + 1}</span>
+                                <span>
+                                    <strong>${escapeHtml(p.name)}</strong>
+                                    <div class="r-sub">${escapeHtml(p.brand || '')} | ${escapeHtml(p.category || '')}</div>
+                                </span>
+                            </div>
+                            <span class="r-val" style="color:var(--accent);">${p.qty || 0} sold</span>
                         `;
                         topContainer.appendChild(div);
                     });
                 } else {
-                    topContainer.innerHTML = '<div class="text-gray-400 text-center py-4 text-sm">' + tt('no_top_products') + '</div>';
+                    topContainer.innerHTML = '<div class="ox-empty">' + tt('no_top_products') + '</div>';
                 }
             }
 
@@ -441,7 +825,6 @@
             const container  = document.getElementById('pieChartContainer');
             const offlineMsg = document.getElementById('pieChartOfflineMsg');
 
-            // Start hidden — only show on successful render
             if (container) container.classList.add('hidden');
             if (offlineMsg) offlineMsg.classList.add('hidden');
 
@@ -476,13 +859,13 @@
                         type: 'pie',
                         data: {
                             labels,
-                            datasets: [{ data: values, backgroundColor: generateColors(labels.length) }]
+                            datasets: [{ data: values, backgroundColor: generateColors(labels.length), borderColor: isDark() ? '#131c38' : '#ffffff', borderWidth: 2 }]
                         },
                         options: {
                             responsive: true,
                             maintainAspectRatio: false,
                             plugins: {
-                                legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } }
+                                legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 }, color: isDark() ? '#a5b1d4' : '#475569' } }
                             }
                         }
                     });
@@ -493,7 +876,7 @@
                     console.error('[pie] chart render failed:', e);
                     if (container) container.classList.add('hidden');
                     if (offlineMsg) {
-                        offlineMsg.textContent = 'Chart error — see Top Products list above';
+                        offlineMsg.textContent = 'Chart error — see Top Products list';
                         offlineMsg.classList.remove('hidden');
                     }
                 }
@@ -506,13 +889,15 @@
                 if (salesHistory && salesHistory.length) {
                     salesHistory.forEach(item => {
                         const div = document.createElement('div');
-                        div.className = 'border-b pb-1 md:pb-2 mb-1 md:mb-2 hover:bg-gray-50 p-1 rounded transition-colors';
+                        div.className = 'ox-row';
+                        div.style.flexDirection = 'column';
+                        div.style.alignItems = 'stretch';
                         div.innerHTML = `
-                            <div class="flex justify-between items-center">
-                                <span class="font-medium text-gray-700 text-xs md:text-sm">${item.date}</span>
-                                <span class="font-bold text-green-600 text-xs md:text-base">${formatMoney(item.total_sales)}</span>
+                            <div style="display:flex; justify-content:space-between; align-items:center;">
+                                <span class="r-main" style="font-weight:700;">${item.date}</span>
+                                <span class="r-val" style="color:#16a34a;">${formatMoney(item.total_sales)}</span>
                             </div>
-                            <div class="text-[10px] md:text-sm text-gray-500 flex justify-between">
+                            <div class="r-sub" style="display:flex; justify-content:space-between;">
                                 ${IS_ADMIN ? `<span>Profit: ${formatMoney(item.profit)}</span>` : '<span></span>'}
                                 <span>Discount: ${formatMoney(item.discount)}</span>
                             </div>
@@ -521,14 +906,18 @@
                     });
                     if (!navigator.onLine) {
                         const note = document.createElement('div');
-                        note.className = 'text-[10px] md:text-xs text-amber-500 mt-2 text-center';
+                        note.className = 'r-sub';
+                        note.style.cssText = 'text-align:center; color:#f59e0b; margin-top:8px;';
                         note.innerText = tt('offline_note');
                         historyContainer.appendChild(note);
                     }
                 } else {
-                    historyContainer.innerHTML = '<div class="text-gray-400 text-center py-4 text-sm">' + tt('no_history') + '</div>';
+                    historyContainer.innerHTML = '<div class="ox-empty">' + tt('no_history') + '</div>';
                 }
             }
+
+            // ---------- Sales overview chart ----------
+            loadOverview();
 
             // ---------- Low stock alert ----------
             if (!lowStockShown && lowStock && lowStock.length > 0) {
@@ -547,9 +936,9 @@
 
         function renderEmptyStates() {
             const topContainer = document.getElementById('topProductsList');
-            if (topContainer) topContainer.innerHTML = '<div class="text-gray-400 text-center py-4 text-sm">' + tt('no_top_products') + '</div>';
+            if (topContainer) topContainer.innerHTML = '<div class="ox-empty">' + tt('no_top_products') + '</div>';
             const historyContainer = document.getElementById('salesHistoryList');
-            if (historyContainer) historyContainer.innerHTML = '<div class="text-gray-400 text-center py-4 text-sm">' + tt('no_history') + '</div>';
+            if (historyContainer) historyContainer.innerHTML = '<div class="ox-empty">' + tt('no_history') + '</div>';
             const container = document.getElementById('pieChartContainer');
             if (container) container.classList.add('hidden');
             const offlineMsg = document.getElementById('pieChartOfflineMsg');
@@ -557,6 +946,7 @@
                 offlineMsg.textContent = 'No data available';
                 offlineMsg.classList.remove('hidden');
             }
+            renderOverview([], overviewRange);
         }
 
         function applyFilter() {
@@ -569,6 +959,7 @@
             const stv   = st ? st.value : '';
             const etv   = et ? et.value : '';
             if (!start && !end) { alert(tt('select_range')); return; }
+            setAllTime(false);
             startDate = start || null;
             endDate   = end   || null;
             startTime = stv   || null;
@@ -583,6 +974,9 @@
             }
             loadDashboard();
         }
+
+        // Let base.html re-render this page after a background sync
+        window.loadDashboard = loadDashboard;
 
         // ---------- INITIALISE ----------
         const today = new Date().toISOString().split('T')[0];
@@ -602,12 +996,10 @@
         calendarYear  = now.getFullYear();
         calendarMonth = now.getMonth();
 
-        // ← renderCalendar runs unconditionally, BEFORE any button setup
         renderCalendar(calendarYear, calendarMonth);
 
         window.addEventListener('beforeunload', function () { lowStockShown = false; });
 
-        // ← loadDashboard runs regardless of button setup outcome
         loadDashboard();
         window.addEventListener('online', function () { loadDashboard(); });
 

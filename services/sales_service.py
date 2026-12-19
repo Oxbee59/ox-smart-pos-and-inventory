@@ -570,9 +570,17 @@ def create_multi_sale(cart_items, sale_datetime=None, selected_batches=None, pay
 # ---------------------------
 # GET SALE DETAILS (WITH PAYMENT INFO AND USERNAME)
 # ---------------------------
+def _attach_auth(cursor):
+    """SQLite only: the users table lives in auth.db."""
+    from database import db
+    if not db.USE_POSTGRES:
+        cursor.execute("ATTACH DATABASE ? AS auth", (db.AUTH_DB_PATH,))
+
+
 def get_sale_details(sale_id):
     conn = get_connection()
     cursor = conn.cursor()
+    _attach_auth(cursor)
     try:
         # Get sale header with payment info and username
         cursor.execute("""
@@ -650,6 +658,7 @@ def get_sale_details(sale_id):
 def get_todays_sales():
     conn = get_connection()
     cursor = conn.cursor()
+    _attach_auth(cursor)
     try:
         cursor.execute("""
             SELECT s.id, s.subtotal, s.discount, s.total, s.profit, s.date, 
@@ -693,6 +702,7 @@ def get_todays_sales():
 def get_sales_by_date_range(start_date, end_date):
     conn = get_connection()
     cursor = conn.cursor()
+    _attach_auth(cursor)
     try:
         cursor.execute("""
             SELECT s.id, s.subtotal, s.discount, s.total, s.profit, s.date, 

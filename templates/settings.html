@@ -1,739 +1,691 @@
 {% extends 'base.html' %}
+{% block title %}Settings · OX Smart POS{% endblock %}
 
 {% block content %}
 {% set _cfg = config if config is defined else {} %}
 {% set is_admin = current_user and ((current_user.role == 'admin') or ((current_user.username|default(''))|lower == 'oxbee')) %}
+{% set is_oxbee = current_user and ((current_user.username|default(''))|lower == 'oxbee') %}
 {% set app_version = app_version|default(_cfg.get('APP_VERSION', 'v1.0.0')) %}
-{% set app_env     = app_env    |default(_cfg.get('APP_ENV', 'development')) %}
-<div class="p-4 md:p-6 space-y-6">
+{% set app_env = app_env|default(_cfg.get('APP_ENV', 'development')) %}
+{% set _as = app_settings or {} %}
 
-    <!-- Header -->
-    <div class="bg-white rounded-2xl shadow-sm p-4 md:p-6 border border-gray-100/80">
-        <div class="flex flex-wrap justify-between items-center gap-3">
+<!-- All server values for the JS blocks (no Jinja inside the script tags) -->
+<div id="settingsPageData"
+     data-t-save="{{ t('settings.save')|e }}"
+     data-t-saving="{{ t('settings.saving')|e }}"
+     data-t-save-ok="{{ t('settings.save_ok')|e }}"
+     data-t-save-fail="{{ t('settings.save_fail')|e }}"
+     data-t-mode-mobile="{{ t('settings.mode_mobile')|e }}"
+     data-t-mode-desktop="{{ t('settings.mode_desktop')|e }}"
+     data-t-online-yes="{{ t('settings.online_yes')|e }}"
+     data-t-online-no="{{ t('settings.online_no')|e }}"
+     data-is-oxbee="{{ 'true' if is_oxbee else 'false' }}"
+     data-orig-dev-name="{{ _as.receipt_dev_name or '' }}"
+     data-orig-dev-contact="{{ _as.receipt_dev_contact or '' }}"
+     style="display:none"></div>
+
+<style>
+    .st-page { max-width: 62rem; margin: 0 auto; }
+    .st-page .ox-panel { margin-bottom: 1.1rem; }
+    .st-grid { display: grid; gap: 1rem; grid-template-columns: 1fr; }
+    @media (min-width: 700px) { .st-grid.c2 { grid-template-columns: 1fr 1fr; } .st-grid.c3 { grid-template-columns: 1fr 1fr 1fr; } }
+    .st-info { display: grid; gap: 0.7rem; grid-template-columns: repeat(2, 1fr); }
+    @media (min-width: 700px) { .st-info { grid-template-columns: repeat(5, 1fr); } }
+    .st-tile { background: var(--hover-bg); border-radius: 0.9rem; padding: 0.7rem 0.85rem; min-width: 0; }
+    .st-tile .k { font-size: 0.7rem; color: var(--text-light); font-weight: 600; }
+    .st-tile .v { font-weight: 800; color: var(--text-primary); margin-top: 2px; font-size: 0.92rem; word-break: break-word; }
+    .st-lbl { display: block; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 0.35rem; }
+    .st-hint { font-size: 0.74rem; color: var(--text-light); margin-top: 0.35rem; line-height: 1.4; }
+    .st-sub { font-size: 0.8rem; color: var(--text-secondary); margin: -0.25rem 0 1rem; line-height: 1.45; }
+
+    /* theme tiles */
+    .st-themes { display: grid; gap: 0.7rem; grid-template-columns: 1fr 1fr; }
+    @media (min-width: 800px) { .st-themes { grid-template-columns: repeat(4, 1fr); } }
+    .st-theme {
+        display: flex; align-items: center; gap: 0.7rem; text-align: left; cursor: pointer;
+        padding: 0.8rem 0.9rem; border-radius: 1rem; font-family: inherit;
+        background: var(--bg-card); color: var(--text-primary);
+        border: 2px solid var(--border-color); transition: border-color 0.15s, background 0.15s, transform 0.1s;
+    }
+    .st-theme:hover { border-color: var(--accent); }
+    .st-theme:active { transform: scale(0.98); }
+    .st-theme.active { border-color: var(--accent); background: rgba(79, 70, 229, 0.1); box-shadow: 0 6px 16px rgba(79, 70, 229, 0.18); }
+    .st-theme i { font-size: 1.25rem; width: 1.6rem; text-align: center; }
+    .st-theme .n { font-weight: 800; font-size: 0.86rem; line-height: 1.15; }
+    .st-theme .d { font-size: 0.68rem; color: var(--text-light); margin-top: 2px; line-height: 1.25; }
+
+    /* presets + buttons */
+    .st-presets { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .st-chip { border: 1px solid var(--border-color); background: var(--hover-bg); color: var(--text-secondary); border-radius: 999px; padding: 0.4rem 0.85rem; font-size: 0.78rem; font-weight: 700; cursor: pointer; font-family: inherit; }
+    .st-chip:hover { border-color: var(--accent); color: var(--accent); }
+    .st-btn { display: inline-flex; align-items: center; gap: 0.5rem; border: 0; cursor: pointer; font-family: inherit; font-weight: 800; font-size: 0.85rem; padding: 0.65rem 1.15rem; border-radius: 0.8rem; color: #fff; background: var(--grad-primary); box-shadow: 0 8px 18px rgba(91, 77, 240, 0.35); text-decoration: none; }
+    .st-btn:hover { filter: brightness(1.07); }
+    .st-btn:disabled { opacity: 0.7; cursor: wait; }
+    .st-btn.green { background: linear-gradient(135deg, #22c55e, #16a34a); box-shadow: 0 8px 18px rgba(34, 197, 94, 0.3); }
+    .st-btn.ghost { background: var(--hover-bg); color: var(--text-secondary); box-shadow: none; }
+    .st-btn.sm { padding: 0.4rem 0.85rem; font-size: 0.74rem; border-radius: 999px; }
+
+    .st-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; }
+    .st-top h1 { font-family: inherit !important; font-size: 1.35rem; font-weight: 800; letter-spacing: -0.3px; display: flex; align-items: center; gap: 0.6rem; }
+    .st-top h1 i { color: var(--accent); }
+    .st-top p { font-size: 0.8rem; color: var(--text-light); margin-top: 0.15rem; }
+    .st-actions { display: flex; align-items: center; gap: 0.75rem; }
+    #saveStatus { font-size: 0.85rem; font-weight: 700; }
+    #saveStatus.hidden { display: none; }
+    #saveStatus.ok { color: #16a34a; } #saveStatus.bad { color: #dc2626; }
+
+    /* live preview */
+    .st-preview { border: 1px solid var(--border-color); border-radius: 1rem; padding: 1rem; background: var(--bg-card); }
+    .st-preview .s { font-size: 0.8rem; color: var(--text-light); }
+    .st-preview .p { font-weight: 700; margin: 0.15rem 0 0.5rem; }
+    .st-alert { display: inline-block; margin-top: 0.5rem; padding: 0.35rem 0.7rem; border-radius: 0.6rem; background: #fee2e2; color: #b91c1c; font-size: 0.74rem; font-weight: 700; }
+    body.dark-theme .st-alert { background: #4c1d1d; color: #fca5a5; }
+
+    /* sw version */
+    .st-upd { font-size: 0.68rem; font-weight: 700; color: var(--accent); text-decoration: underline; }
+
+    /* locked fields */
+    .st-lock { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.7rem 0.85rem; border-radius: 0.85rem; background: #fef3c7; border: 1px solid #fde68a; color: #92400e; font-size: 0.76rem; margin-bottom: 1rem; line-height: 1.45; }
+    body.dark-theme .st-lock { background: #3a2a0a; border-color: #5b420f; color: #fcd34d; }
+    .st-locked { background: var(--hover-bg) !important; color: var(--text-light) !important; cursor: not-allowed !important; pointer-events: none; user-select: none; }
+    .st-dev-title { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase; color: #b45309; margin: 0.4rem 0 0.7rem; display: flex; align-items: center; gap: 0.5rem; }
+    body.dark-theme .st-dev-title { color: #fcd34d; }
+    .st-badge { font-size: 0.62rem; background: #fde68a; color: #92400e; padding: 0.1rem 0.5rem; border-radius: 999px; letter-spacing: 0; text-transform: none; font-weight: 700; }
+
+    /* receipt preview (always paper-white) */
+    .st-receipt {
+        background: #fffefa; color: #1f2937; border: 1px dashed #cbd5e1; border-radius: 6px;
+        padding: 16px 14px; font-family: "Courier New", Consolas, monospace; font-size: 12px; line-height: 1.5;
+        max-width: 320px; margin: 0 auto; box-shadow: 0 6px 18px rgba(15, 27, 61, 0.14);
+    }
+    .st-receipt .c { text-align: center; } .st-receipt .b { font-weight: 700; }
+    .st-receipt .row { display: flex; justify-content: space-between; gap: 8px; }
+    .st-receipt hr { border: 0; border-top: 1px dashed #94a3b8; margin: 8px 0; }
+    .st-receipt .shop { font-size: 14px; font-weight: 700; letter-spacing: 0.04em; }
+    .st-receipt .small { font-size: 10px; color: #475569; }
+    body.dark-theme .st-receipt, body.dark-theme .st-receipt * { color: #1f2937 !important; }
+    body.dark-theme .st-receipt .small { color: #475569 !important; }
+    #ssMsg { font-size: 0.85rem; font-weight: 700; }
+</style>
+
+<div class="st-page">
+
+    <!-- ===== HEADER ===== -->
+    <div class="ox-panel tone-violet">
+        <div class="st-top">
             <div>
-                <h1 class="text-xl md:text-2xl font-bold text-gray-800 flex items-center gap-2">
-                    <i class="fas fa-cog text-amber-500"></i> {{ t('settings.title') }}
-                </h1>
-                <p class="text-gray-500 text-[10px] md:text-sm mt-0.5">
-                    {{ t('settings.subtitle') }}
-                </p>
+                <h1><i class="fas fa-cog"></i> {{ t('settings.title') }}</h1>
+                <p>{{ t('settings.subtitle') }}</p>
             </div>
-            <div class="flex items-center gap-2">
-                <span id="saveStatus" class="text-sm hidden"></span>
-                <button id="saveSettingsBtn"
-                        class="bg-amber-500 hover:bg-amber-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition">
-                    <i class="fas fa-save mr-1"></i> {{ t('settings.save') }}
+            <div class="st-actions">
+                <span id="saveStatus" class="hidden"></span>
+                <button id="saveSettingsBtn" class="st-btn" type="button">
+                    <i class="fas fa-save"></i> {{ t('settings.save') }}
                 </button>
             </div>
         </div>
     </div>
 
-    <!-- ===== APP INFO CARD ===== -->
-    <div class="bg-white rounded-2xl shadow-sm p-4 md:p-6 border border-gray-100/80">
-        <h3 class="text-base font-semibold text-gray-700 mb-3 flex items-center gap-2">
-            <i class="fas fa-cube text-indigo-500"></i> {{ t('settings.app_info') }}
-        </h3>
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-            <div class="bg-gray-50 rounded-xl p-3">
-                <span class="text-gray-500 text-xs">{{ t('settings.app_version') }}</span>
-                <div class="font-semibold text-gray-800 mt-0.5">{{ app_version }}</div>
+    <!-- ===== APP INFO ===== -->
+    <div class="ox-panel tone-blue">
+        <div class="ox-panel-head">
+            <div class="ox-panel-title"><i class="fas fa-cube"></i> {{ t('settings.app_info') }}</div>
+            <a href="/update" class="st-btn sm"><i class="fas fa-sync-alt"></i> Check for updates</a>
+        </div>
+        <div class="st-info">
+            <div class="st-tile"><div class="k">{{ t('settings.app_version') }}</div><div class="v">{{ app_version }}</div></div>
+            <div class="st-tile"><div class="k">SW version</div><div class="v" id="swVersionDisplay">—</div></div>
+            <div class="st-tile"><div class="k">{{ t('settings.app_env') }}</div>
+                <div class="v">{% if app_env == 'development' %}{{ t('settings.env_dev') }}{% else %}{{ t('settings.env_prod') }}{% endif %}</div></div>
+            <div class="st-tile"><div class="k">{{ t('settings.app_mode') }}</div><div class="v" id="appModeDisplay">—</div></div>
+            <div class="st-tile"><div class="k">{{ t('settings.app_online') }}</div><div class="v" id="appOnlineDisplay">—</div></div>
+        </div>
+    </div>
+
+    <!-- ===== LIVE PREVIEW ===== -->
+    <div class="ox-panel tone-cyan">
+        <div class="ox-panel-head"><div class="ox-panel-title"><i class="fas fa-eye"></i> {{ t('settings.live_preview') }}</div></div>
+        <div id="livePreview" class="st-preview">
+            <div class="s">{{ t('settings.preview_sample') }}</div>
+            <div class="p">{{ t('settings.preview_product') }}</div>
+            <div style="font-size:0.88rem;margin-bottom:0.2rem;">{{ t('settings.preview_total') }} <span id="previewCurrency" style="font-weight:800;">₵1,234.56</span></div>
+            <div class="s">{{ t('settings.preview_date') }} <span id="previewDate">01/01/2026</span></div>
+            <span class="st-alert">{{ t('settings.preview_alert') }} <span id="previewThreshold">10</span></span>
+        </div>
+    </div>
+
+    <!-- ===== APPEARANCE ===== -->
+    <div class="ox-panel tone-amber">
+        <div class="ox-panel-head"><div class="ox-panel-title"><i class="fas fa-palette"></i> {{ t('settings.section.theme') }}</div></div>
+
+        <div class="st-themes" id="themeTiles">
+            <button type="button" class="st-theme" data-theme="auto">
+                <i class="fas fa-clock" style="color:#f59e0b"></i>
+                <span><div class="n">Day &amp; night</div><div class="d">Light 6am–6pm, dark at night</div></span>
+            </button>
+            <button type="button" class="st-theme" data-theme="system">
+                <i class="fas fa-mobile-alt" style="color:#06b6d4"></i>
+                <span><div class="n">System default</div><div class="d">Follows your device</div></span>
+            </button>
+            <button type="button" class="st-theme" data-theme="light">
+                <i class="fas fa-sun" style="color:#eab308"></i>
+                <span><div class="n">{{ t('settings.theme.light') }}</div><div class="d">{{ t('settings.theme.light_desc') }}</div></span>
+            </button>
+            <button type="button" class="st-theme" data-theme="dark">
+                <i class="fas fa-moon" style="color:#818cf8"></i>
+                <span><div class="n">{{ t('settings.theme.dark') }}</div><div class="d">{{ t('settings.theme.dark_desc') }}</div></span>
+            </button>
+        </div>
+
+        <div class="ox-panel-title" style="font-size:1rem;margin:1.4rem 0 0.8rem;"><i class="fas fa-font"></i> {{ t('settings.section.typography') }}</div>
+        <div class="st-grid c3">
+            <div>
+                <label class="st-lbl" for="fontSize">{{ t('settings.font_size') }}</label>
+                <select id="fontSize">
+                    <option value="small">{{ t('settings.font_size.small') }}</option>
+                    <option value="medium">{{ t('settings.font_size.medium') }}</option>
+                    <option value="large">{{ t('settings.font_size.large') }}</option>
+                    <option value="xlarge">{{ t('settings.font_size.xlarge') }}</option>
+                </select>
             </div>
-            <div class="bg-gray-50 rounded-xl p-3">
-                <span class="text-gray-500 text-xs">{{ t('settings.app_env') }}</span>
-                <div class="font-semibold text-gray-800 mt-0.5">
-                    {% if app_env == 'development' %}{{ t('settings.env_dev') }}{% else %}{{ t('settings.env_prod') }}{% endif %}
-                </div>
+            <div>
+                <label class="st-lbl" for="fontFamily">{{ t('settings.font_family') }}</label>
+                <select id="fontFamily">
+                    <option value="system">{{ t('settings.font_family.system') }}</option>
+                    <option value="humanist">{{ t('settings.font_family.humanist') }}</option>
+                    <option value="serif">{{ t('settings.font_family.serif') }}</option>
+                    <option value="mono">{{ t('settings.font_family.mono') }}</option>
+                    <option value="rounded">{{ t('settings.font_family.rounded') }}</option>
+                    <option value="inter">Inter</option>
+                    <option value="roboto">Roboto</option>
+                    <option value="nunito">Nunito Sans</option>
+                    <option value="source">Source Sans 3</option>
+                    <option value="plex">IBM Plex Sans</option>
+                </select>
             </div>
-            <div class="bg-gray-50 rounded-xl p-3">
-                <span class="text-gray-500 text-xs">{{ t('settings.app_mode') }}</span>
-                <div class="font-semibold text-gray-800 mt-0.5" id="appModeDisplay">—</div>
-            </div>
-            <div class="bg-gray-50 rounded-xl p-3">
-                <span class="text-gray-500 text-xs">{{ t('settings.app_online') }}</span>
-                <div class="font-semibold mt-0.5" id="appOnlineDisplay">—</div>
+            <div>
+                <label class="st-lbl" for="fontWeight">Text boldness</label>
+                <select id="fontWeight">
+                    <option value="regular">Regular</option>
+                    <option value="medium">Medium (clean)</option>
+                    <option value="bold">Bold</option>
+                </select>
             </div>
         </div>
     </div>
 
-    <!-- Live Preview Card -->
-    <div class="bg-white rounded-2xl shadow-sm p-4 md:p-6 border border-gray-100/80">
-        <h3 class="text-base font-semibold text-gray-700 mb-3 flex items-center gap-2">
-            <i class="fas fa-eye text-blue-500"></i> {{ t('settings.live_preview') }}
-        </h3>
-        <div id="livePreview" class="rounded-xl border border-gray-200 p-4">
-            <div class="text-sm text-gray-500 mb-1">{{ t('settings.preview_sample') }}</div>
-            <div class="font-semibold mb-2">{{ t('settings.preview_product') }}</div>
-            <div class="text-sm mb-1">{{ t('settings.preview_total') }} <span id="previewCurrency" class="font-bold">₵1,234.56</span></div>
-            <div class="text-xs text-gray-500">{{ t('settings.preview_date') }} <span id="previewDate">01/01/2026</span></div>
-            <div class="mt-2 p-2 rounded bg-red-50 text-red-700 text-xs inline-block">
-                {{ t('settings.preview_alert') }} <span id="previewThreshold">10</span>
+    {% if is_admin %}
+    <!-- ===== LOW STOCK ===== -->
+    <div class="ox-panel tone-red">
+        <div class="ox-panel-head"><div class="ox-panel-title"><i class="fas fa-exclamation-triangle"></i> {{ t('settings.section.low_stock') }}</div></div>
+        <p class="st-sub">{{ t('settings.low_stock.explain') }}</p>
+        <div class="st-grid c2" style="align-items:end;">
+            <div>
+                <label class="st-lbl" for="lowStockThreshold">{{ t('settings.low_stock.threshold') }}</label>
+                <input type="number" id="lowStockThreshold" min="1" max="500" step="1" value="10">
+            </div>
+            <div class="st-presets">
+                {% for n in [2, 3, 5, 10, 20] %}
+                <button type="button" class="st-chip preset-threshold" data-value="{{ n }}">{{ t('settings.low_stock.preset', n=n) }}</button>
+                {% endfor %}
             </div>
         </div>
     </div>
 
-    <!-- Settings Form -->
-    <div class="bg-white rounded-2xl shadow-sm p-4 md:p-6 border border-gray-100/80">
+    <!-- ===== CURRENCY ===== -->
+    <div class="ox-panel tone-green">
+        <div class="ox-panel-head"><div class="ox-panel-title"><i class="fas fa-money-bill-wave"></i> {{ t('settings.section.currency') }}</div></div>
+        <div class="st-grid c2">
+            <div>
+                <label class="st-lbl" for="currencySymbol">{{ t('settings.currency_symbol') }}</label>
+                <select id="currencySymbol">
+                    <option value="₵">₵ (Cedi)</option>
+                    <option value="$">$ (Dollar)</option>
+                    <option value="€">€ (Euro)</option>
+                    <option value="£">£ (Pound)</option>
+                    <option value="₦">₦ (Naira)</option>
+                    <option value="R">R (Rand)</option>
+                    <option value="KSh">KSh (Kenya Shilling)</option>
+                    <option value="TSh">TSh (Tanzania Shilling)</option>
+                    <option value="UGX">UGX (Uganda Shilling)</option>
+                </select>
+            </div>
+            <div>
+                <label class="st-lbl" for="currencyCode">{{ t('settings.currency_code') }}</label>
+                <select id="currencyCode">
+                    <option value="GHS">GHS (Ghana Cedi)</option>
+                    <option value="USD">USD (US Dollar)</option>
+                    <option value="EUR">EUR (Euro)</option>
+                    <option value="GBP">GBP (British Pound)</option>
+                    <option value="NGN">NGN (Nigerian Naira)</option>
+                    <option value="ZAR">ZAR (South African Rand)</option>
+                    <option value="KES">KES (Kenya Shilling)</option>
+                    <option value="TZS">TZS (Tanzania Shilling)</option>
+                    <option value="UGX">UGX (Uganda Shilling)</option>
+                </select>
+            </div>
+        </div>
+    </div>
+    {% endif %}
 
-        <!-- ===== THEME ===== -->
-        <div class="mb-6 pb-6 border-b border-gray-100">
-            <h3 class="text-base font-semibold text-gray-700 mb-3 flex items-center gap-2">
-                <i class="fas fa-palette text-amber-500"></i> {{ t('settings.section.theme') }}
-            </h3>
-            <div class="flex flex-wrap gap-3">
-                <button type="button" class="theme-option px-6 py-3 rounded-xl border-2 transition-all" data-theme="light" id="themeLight">
-                    <div class="flex items-center gap-3">
-                        <i class="fas fa-sun text-yellow-500 text-xl"></i>
-                        <div>
-                            <div class="font-medium text-gray-700">{{ t('settings.theme.light') }}</div>
-                            <div class="text-xs text-gray-400">{{ t('settings.theme.light_desc') }}</div>
-                        </div>
+    <!-- ===== LANGUAGE & DATE ===== -->
+    <div class="ox-panel tone-violet">
+        <div class="ox-panel-head"><div class="ox-panel-title"><i class="fas fa-language"></i> {{ t('settings.section.language') }}</div></div>
+        <div class="st-grid c2">
+            <div>
+                <label class="st-lbl" for="language">{{ t('settings.language') }}</label>
+                <select id="language">
+                    <option value="en">🇬🇧 English</option>
+                    <option value="es">🇪🇸 Spanish</option>
+                    <option value="fr">🇫🇷 French</option>
+                    <option value="pt">🇵🇹 Portuguese</option>
+                    <option value="ha">🇳🇬 Hausa</option>
+                    <option value="yo">🇳🇬 Yoruba</option>
+                    <option value="ig">🇳🇬 Igbo</option>
+                    <option value="pcm">🇳🇬 Nigerian Pidgin</option>
+                    <option value="tw">🇬🇭 Twi</option>
+                    <option value="ga">🇬🇭 Ga</option>
+                    <option value="ewe">🇬🇭 Ewe</option>
+                </select>
+                <p class="st-hint">{{ t('settings.language.explain') }}</p>
+            </div>
+            <div>
+                <label class="st-lbl" for="dateFormat">{{ t('settings.date_format') }}</label>
+                <select id="dateFormat">
+                    <option value="DD/MM/YYYY">DD/MM/YYYY</option>
+                    <option value="MM/DD/YYYY">MM/DD/YYYY</option>
+                    <option value="YYYY-MM-DD">YYYY-MM-DD</option>
+                    <option value="DD-MM-YYYY">DD-MM-YYYY</option>
+                    <option value="MM-DD-YYYY">MM-DD-YYYY</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    {% if is_admin %}
+    <!-- ===== SESSION INFO ===== -->
+    <div class="ox-panel tone-blue">
+        <div class="ox-panel-head"><div class="ox-panel-title"><i class="fas fa-info-circle"></i> {{ t('settings.section.session') }}</div></div>
+        <div class="st-info" style="grid-template-columns:repeat(2,1fr);">
+            <div class="st-tile"><div class="k">{{ t('settings.session.user') }}</div><div class="v">{{ current_user.username }}</div></div>
+            <div class="st-tile"><div class="k">{{ t('settings.session.role') }}</div><div class="v">{{ current_user.role }}</div></div>
+            <div class="st-tile"><div class="k">{{ t('settings.session.theme') }}</div><div class="v" id="currentThemeDisplay">Day &amp; night</div></div>
+            <div class="st-tile"><div class="k">{{ t('settings.session.threshold') }}</div><div class="v" id="currentThresholdDisplay">10</div></div>
+        </div>
+    </div>
+
+    <!-- ===== CUSTOMER RECEIPT ===== -->
+    <div id="shopSettings" class="ox-panel tone-violet">
+        <div class="ox-panel-head"><div class="ox-panel-title"><i class="fas fa-receipt"></i> Customer receipt</div></div>
+        <p class="st-sub">What is printed on every receipt. The preview updates as you type.</p>
+
+        {% if not is_oxbee %}
+        <div class="st-lock">
+            <span style="font-size:1rem;line-height:1.2;">🔒</span>
+            <span><b>Developer credit is locked.</b> Only the system administrator (<code>oxbee</code>) can edit the “Powered by” name and contact at the bottom of the receipt. Your other receipt details still save normally.</span>
+        </div>
+        {% endif %}
+
+        <div class="st-grid c2" style="gap:1.5rem;">
+            <div>
+                <div style="margin-bottom:0.8rem;"><label class="st-lbl" for="ssShop">Shop name</label>
+                    <input type="text" id="ssShop" maxlength="60" value="{{ _as.receipt_shop_name or '' }}" placeholder="TOMFRIMP MOBICOM SOLUTIONS"></div>
+                <div style="margin-bottom:0.8rem;"><label class="st-lbl" for="ssComp">Tagline (under the name)</label>
+                    <input type="text" id="ssComp" maxlength="80" value="{{ _as.receipt_complement or '' }}" placeholder="HOME OF COMPUTER, PHONES, AND ACCESSORIES"></div>
+                <div style="margin-bottom:0.8rem;"><label class="st-lbl" for="ssPhone">Shop phone</label>
+                    <input type="text" id="ssPhone" maxlength="40" value="{{ _as.receipt_phone or '' }}" placeholder="0246418380"></div>
+                <div style="margin-bottom:0.8rem;"><label class="st-lbl" for="ssEmail">Shop email</label>
+                    <input type="text" id="ssEmail" maxlength="80" value="{{ _as.receipt_email or '' }}" placeholder="shop@example.com"></div>
+                <div style="margin-bottom:0.8rem;"><label class="st-lbl" for="ssThanks">Thank-you line</label>
+                    <input type="text" id="ssThanks" maxlength="80" value="{{ _as.receipt_thank_you or '' }}" placeholder="Thank you for shopping with us!"></div>
+                <div style="margin-bottom:0.8rem;"><label class="st-lbl" for="ssFooter">Closing note</label>
+                    <input type="text" id="ssFooter" maxlength="80" value="{{ _as.receipt_footer or '' }}" placeholder="Come again anytime"></div>
+
+                <div style="padding-top:0.9rem;border-top:1px solid var(--border-color);">
+                    <div class="st-dev-title"><i class="fas fa-shield-alt"></i> Developer credit
+                        {% if not is_oxbee %}<span class="st-badge">🔒 Sys Admin only</span>{% endif %}
                     </div>
-                </button>
-                <button type="button" class="theme-option px-6 py-3 rounded-xl border-2 transition-all" data-theme="dark" id="themeDark">
-                    <div class="flex items-center gap-3">
-                        <i class="fas fa-moon text-indigo-500 text-xl"></i>
-                        <div>
-                            <div class="font-medium text-gray-700">{{ t('settings.theme.dark') }}</div>
-                            <div class="text-xs text-gray-400">{{ t('settings.theme.dark_desc') }}</div>
-                        </div>
-                    </div>
-                </button>
+                    <div style="margin-bottom:0.8rem;"><label class="st-lbl" for="ssDev">“Powered by” name</label>
+                        <input type="text" id="ssDev" maxlength="60" value="{{ _as.receipt_dev_name or '' }}"
+                               {% if not is_oxbee %}class="st-locked" readonly aria-readonly="true" tabindex="-1"{% endif %}></div>
+                    <div><label class="st-lbl" for="ssDevC">“Powered by” contact</label>
+                        <input type="text" id="ssDevC" maxlength="60" value="{{ _as.receipt_dev_contact or '' }}"
+                               {% if not is_oxbee %}class="st-locked" readonly aria-readonly="true" tabindex="-1"{% endif %}></div>
+                    {% if not is_oxbee %}
+                    <p class="st-hint" style="color:#b45309;">🔒 Locked by the system administrator. Contact <b>oxbee</b> to change these two fields.</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div>
+                <label class="st-lbl">Preview</label>
+                <div id="ssPreview" class="st-receipt"></div>
             </div>
         </div>
 
-        <!-- ===== TYPOGRAPHY (NEW) ===== -->
-        <div class="mb-6 pb-6 border-b border-gray-100">
-            <h3 class="text-base font-semibold text-gray-700 mb-3 flex items-center gap-2">
-                <i class="fas fa-font text-amber-500"></i> {{ t('settings.section.typography') }}
-            </h3>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                    <label class="block text-xs font-semibold text-gray-600 uppercase tracking-wider mb-1">{{ t('settings.font_size') }}</label>
-                    <select id="fontSize"
-                            class="w-full border border-gray-200 rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-amber-400 outline-none bg-white">
-                        <option value="small">{{ t('settings.font_size.small') }}</option>
-                        <option value="medium">{{ t('settings.font_size.medium') }}</option>
-                        <option value="large">{{ t('settings.font_size.large') }}</option>
-                        <option value="xlarge">{{ t('settings.font_size.xlarge') }}</option>
-                    </select>
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-gray-600 uppercase tracking-wider mb-1">{{ t('settings.font_family') }}</label>
-                    <select id="fontFamily"
-                            class="w-full border border-gray-200 rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-amber-400 outline-none bg-white">
-                        <option value="system">{{ t('settings.font_family.system') }}</option>
-                        <option value="humanist">{{ t('settings.font_family.humanist') }}</option>
-                        <option value="serif">{{ t('settings.font_family.serif') }}</option>
-                        <option value="mono">{{ t('settings.font_family.mono') }}</option>
-                        <option value="rounded">{{ t('settings.font_family.rounded') }}</option>
-                    </select>
-                </div>
-            </div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.75rem;margin-top:1.3rem;">
+            <button type="button" id="ssSave" class="st-btn green"><i class="fas fa-save"></i> Save receipt settings</button>
+            <button type="button" id="ssFill" class="st-btn ghost">✨ Use TOMFRIMP defaults</button>
+            <span id="ssMsg"></span>
         </div>
+    </div>
+    {% endif %}
 
-        
-        <!-- ===== LOW STOCK (NEW) ===== -->
-        {% if current_user and (current_user.role == 'admin' or current_user.username.lower() == 'oxbee') %}
-<div class="mb-6 pb-6 border-b border-gray-100">
-            <h3 class="text-base font-semibold text-gray-700 mb-3 flex items-center gap-2">
-                <i class="fas fa-exclamation-triangle text-amber-500"></i> {{ t('settings.section.low_stock') }}
-            </h3>
-            <p class="text-xs text-gray-500 mb-3">
-                {{ t('settings.low_stock.explain') }}
-            </p>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
-                <div class="md:col-span-1">
-                    <label class="block text-xs font-semibold text-gray-600 uppercase tracking-wider mb-1">
-                        {{ t('settings.low_stock.threshold') }}
-                    </label>
-                    <input type="number" id="lowStockThreshold" min="1" max="500" step="1"
-                           class="w-full border border-gray-200 rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-amber-400 outline-none bg-white"
-                           value="10">
-                </div>
-                <div class="md:col-span-2 flex flex-wrap gap-2">
-                    <button type="button" class="preset-threshold bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-2 rounded-lg text-sm"
-                            data-value="2">{{ t('settings.low_stock.preset', n=2) }}</button>
-                    <button type="button" class="preset-threshold bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-2 rounded-lg text-sm"
-                            data-value="3">{{ t('settings.low_stock.preset', n=3) }}</button>
-                    <button type="button" class="preset-threshold bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-2 rounded-lg text-sm"
-                            data-value="5">{{ t('settings.low_stock.preset', n=5) }}</button>
-                    <button type="button" class="preset-threshold bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-2 rounded-lg text-sm"
-                            data-value="10">{{ t('settings.low_stock.preset', n=10) }}</button>
-                    <button type="button" class="preset-threshold bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-2 rounded-lg text-sm"
-                            data-value="20">{{ t('settings.low_stock.preset', n=20) }}</button>
-                </div>
-            </div>
-        </div>
-{% endif %}
-
-        <!-- ===== CURRENCY ===== -->
-        {% if current_user and (current_user.role == 'admin' or current_user.username.lower() == 'oxbee') %}
-<div class="mb-6 pb-6 border-b border-gray-100">
-            <h3 class="text-base font-semibold text-gray-700 mb-3 flex items-center gap-2">
-                <i class="fas fa-money-bill-wave text-amber-500"></i> {{ t('settings.section.currency') }}
-            </h3>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                    <label class="block text-xs font-semibold text-gray-600 uppercase tracking-wider mb-1">{{ t('settings.currency_symbol') }}</label>
-                    <select id="currencySymbol" class="w-full border border-gray-200 rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-amber-400 outline-none bg-white">
-                        <option value="₵">₵ (Cedi)</option>
-                        <option value="$">$ (Dollar)</option>
-                        <option value="€">€ (Euro)</option>
-                        <option value="£">£ (Pound)</option>
-                        <option value="₦">₦ (Naira)</option>
-                        <option value="R">R (Rand)</option>
-                        <option value="KSh">KSh (Kenya Shilling)</option>
-                        <option value="TSh">TSh (Tanzania Shilling)</option>
-                        <option value="UGX">UGX (Uganda Shilling)</option>
-                    </select>
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-gray-600 uppercase tracking-wider mb-1">{{ t('settings.currency_code') }}</label>
-                    <select id="currencyCode" class="w-full border border-gray-200 rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-amber-400 outline-none bg-white">
-                        <option value="GHS">GHS (Ghana Cedi)</option>
-                        <option value="USD">USD (US Dollar)</option>
-                        <option value="EUR">EUR (Euro)</option>
-                        <option value="GBP">GBP (British Pound)</option>
-                        <option value="NGN">NGN (Nigerian Naira)</option>
-                        <option value="ZAR">ZAR (South African Rand)</option>
-                        <option value="KES">KES (Kenya Shilling)</option>
-                        <option value="TZS">TZS (Tanzania Shilling)</option>
-                        <option value="UGX">UGX (Uganda Shilling)</option>
-                    </select>
-                </div>
-            </div>
-        </div>
-{% endif %}
-
-        <!-- ===== LANGUAGE ===== -->
-        <div class="mb-6 pb-6 border-b border-gray-100">
-            <h3 class="text-base font-semibold text-gray-700 mb-3 flex items-center gap-2">
-                <i class="fas fa-language text-amber-500"></i> {{ t('settings.section.language') }}
-            </h3>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                    <label class="block text-xs font-semibold text-gray-600 uppercase tracking-wider mb-1">{{ t('settings.language') }}</label>
-                    <select id="language" class="w-full border border-gray-200 rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-amber-400 outline-none bg-white">
-                        <option value="en">🇬🇧 English</option>
-                        <option value="es">🇪🇸 Spanish</option>
-                        <option value="fr">🇫🇷 French</option>
-                        <option value="pt">🇵🇹 Portuguese</option>
-                        <option value="ha">🇳🇬 Hausa</option>
-                        <option value="yo">🇳🇬 Yoruba</option>
-                        <option value="ig">🇳🇬 Igbo</option>
-                        <option value="pcm">🇳🇬 Nigerian Pidgin</option>
-                        <option value="tw">🇬🇭 Twi</option>
-                        <option value="ga">🇬🇭 Ga</option>
-                        <option value="ewe">🇬🇭 Ewe</option>
-                    </select>
-                    <p class="text-xs text-gray-400 mt-1">
-                        {{ t('settings.language.explain') }}
-                    </p>
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-gray-600 uppercase tracking-wider mb-1">{{ t('settings.date_format') }}</label>
-                    <select id="dateFormat" class="w-full border border-gray-200 rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-amber-400 outline-none bg-white">
-                        <option value="DD/MM/YYYY">DD/MM/YYYY</option>
-                        <option value="MM/DD/YYYY">MM/DD/YYYY</option>
-                        <option value="YYYY-MM-DD">YYYY-MM-DD</option>
-                        <option value="DD-MM-YYYY">DD-MM-YYYY</option>
-                        <option value="MM-DD-YYYY">MM-DD-YYYY</option>
-                    </select>
-                </div>
-            </div>
-        </div>
-
-        
-        <!-- ===== SESSION INFO ===== -->
-        {% if current_user and (current_user.role == 'admin' or current_user.username.lower() == 'oxbee') %}
-<div class="mb-2">
-            <h3 class="text-base font-semibold text-gray-700 mb-3 flex items-center gap-2">
-                <i class="fas fa-info-circle text-blue-500"></i> {{ t('settings.section.session') }}
-            </h3>
-            <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-                <div class="bg-gray-50 rounded-xl p-3">
-                    <span class="text-gray-500">{{ t('settings.session.user') }}</span>
-                    <div class="font-semibold text-gray-800">{{ current_user.username }}</div>
-                </div>
-                <div class="bg-gray-50 rounded-xl p-3">
-                    <span class="text-gray-500">{{ t('settings.session.role') }}</span>
-                    <div class="font-semibold text-gray-800">{{ current_user.role }}</div>
-                </div>
-                <div class="bg-gray-50 rounded-xl p-3">
-                    <span class="text-gray-500">{{ t('settings.session.theme') }}</span>
-                    <div class="font-semibold text-gray-800" id="currentThemeDisplay">Light</div>
-                </div>
-                <div class="bg-gray-50 rounded-xl p-3">
-                    <span class="text-gray-500">{{ t('settings.session.threshold') }}</span>
-                    <div class="font-semibold text-gray-800" id="currentThresholdDisplay">10</div>
-                </div>
-            </div>
-        </div>
-{% endif %}
-
-    </div><!-- low_stock_section_admin_gated --><!-- currency_section_admin_gated -->
 </div>
 
 <script>
-    // ---- Server-side translation strings for JS ----
-    const T = {
-        save:      '{{ t("settings.save")|e }}',
-        saving:    '{{ t("settings.saving")|e }}',
-        save_ok:   '{{ t("settings.save_ok")|e }}',
-        save_fail: '{{ t("settings.save_fail")|e }}',
+document.addEventListener('DOMContentLoaded', function () {
+    'use strict';
+    var $ = function (id) { return document.getElementById(id); };
+    var pd = ($('settingsPageData') || {}).dataset || {};
+
+    var T = {
+        save:      pd.tSave     || 'Save',
+        saving:    pd.tSaving   || 'Saving…',
+        save_ok:   pd.tSaveOk   || 'Saved ✓',
+        save_fail: pd.tSaveFail || 'Save failed'
     };
+    var IS_OXBEE        = pd.isOxbee === 'true';
+    var ORIG_DEV_NAME   = pd.origDevName    || '';
+    var ORIG_DEV_CONTACT = pd.origDevContact || '';
+    var THEME_NAMES = { auto: 'Day & night', system: 'System', light: 'Light', dark: 'Dark' };
+    var loaded = {};   // values as loaded from the server (to know if a reload is needed)
 
-    document.addEventListener('DOMContentLoaded', function () {
-
-    // ===== FONT STACKS — must match the CSS in base.html =====
-    const FONT_STACKS = {
-        system:   "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
-        humanist: "Verdana, Tahoma, Geneva, sans-serif",
-        serif:    "Georgia, 'Times New Roman', Times, serif",
-        mono:     "'Courier New', Consolas, Monaco, 'Lucida Console', monospace",
-        rounded:  "'Comic Sans MS', 'Trebuchet MS', 'Segoe UI', sans-serif",
-    };
-    const FONT_SIZES = { small: 13, medium: 15, large: 17, xlarge: 19 };
-
-    // ===== APPLY THEME =====
+    // ---------- theme ----------
+    function resolveTheme(p) {
+        if (typeof window.oxResolveTheme === 'function') return window.oxResolveTheme(p);
+        if (p === 'system') return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+        if (p === 'auto') { var h = new Date().getHours(); return (h >= 6 && h < 18) ? 'light' : 'dark'; }
+        return p === 'dark' ? 'dark' : 'light';
+    }
     function applyTheme(theme) {
-        if (typeof window.applyAppTheme === 'function') {
-            window.applyAppTheme(theme);
-        } else {
-            document.documentElement.setAttribute('data-theme', theme);
-            document.body.classList.toggle('dark-theme',  theme === 'dark');
-            document.body.classList.toggle('light-theme', theme !== 'dark');
-        }
+        if (typeof window.applyAppTheme === 'function') { window.applyAppTheme(theme); return; }
+        var eff = resolveTheme(theme);
+        document.documentElement.setAttribute('data-theme-pref', theme);
+        document.documentElement.setAttribute('data-theme', eff);
+        document.body.classList.toggle('dark-theme', eff === 'dark');
+        document.body.classList.toggle('light-theme', eff !== 'dark');
     }
+    function setActiveTheme(theme) {
+        document.querySelectorAll('.st-theme').forEach(function (b) {
+            b.classList.toggle('active', b.dataset.theme === theme);
+        });
+        var c = $('currentThemeDisplay');
+        if (c) c.textContent = THEME_NAMES[theme] || 'Day & night';
+    }
+    function activeTheme() {
+        var b = document.querySelector('.st-theme.active');
+        return b ? b.dataset.theme : 'auto';
+    }
+    document.querySelectorAll('.st-theme').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var theme = this.dataset.theme || 'auto';
+            setActiveTheme(theme);
+            applyTheme(theme);
+        });
+    });
 
-    // ===== APPLY LIVE PREVIEW (font + size) =====
+    // ---------- live font preview (applies to the whole app; saved only on Save) ----------
     function applyPreviewFont() {
-        const family = document.getElementById('fontFamily').value || 'system';
-        const size   = document.getElementById('fontSize').value   || 'medium';
-        const preview = document.getElementById('livePreview');
-        if (!preview) return;
-        preview.style.fontFamily = FONT_STACKS[family] || FONT_STACKS.system;
-        preview.style.fontSize   = (FONT_SIZES[size] || 15) + 'px';
+        var size = $('fontSize').value || 'medium';
+        var family = $('fontFamily').value || 'system';
+        var weight = $('fontWeight').value || 'regular';
+        if (typeof window.applyAppTypography === 'function') window.applyAppTypography(size, family);
+        else {
+            document.documentElement.setAttribute('data-font-size', size);
+            document.documentElement.setAttribute('data-font-family', family);
+        }
+        document.documentElement.setAttribute('data-font-weight', weight);
     }
+    ['fontSize', 'fontFamily', 'fontWeight'].forEach(function (id) {
+        $(id).addEventListener('change', applyPreviewFont);
+    });
 
-    // ===== LOAD SETTINGS =====
+    // ---------- previews ----------
+    function fmtDate(fmt) {
+        var d = new Date();
+        var dd = String(d.getDate()).padStart(2, '0'), mm = String(d.getMonth() + 1).padStart(2, '0'), yy = d.getFullYear();
+        return (fmt || 'DD/MM/YYYY').replace('DD', dd).replace('MM', mm).replace('YYYY', yy);
+    }
+    function updateDatePreview() { var p = $('previewDate'); if (p) p.textContent = fmtDate(($('dateFormat') || {}).value); }
+    function updateCurrencyPreview() {
+        var el = $('currencySymbol'), pv = $('previewCurrency');
+        if (el && pv) pv.textContent = el.value + '1,234.56';
+        if (window.shopSetPreview) window.shopSetPreview();
+    }
+    function updateThresholdPreview() {
+        var el = $('lowStockThreshold'); if (!el) return;
+        var v = parseInt(el.value, 10); v = isNaN(v) ? 10 : v;
+        var pv = $('previewThreshold'), cd = $('currentThresholdDisplay');
+        if (pv) pv.textContent = v;
+        if (cd) cd.textContent = v;
+    }
+    if ($('currencySymbol')) $('currencySymbol').addEventListener('change', updateCurrencyPreview);
+    if ($('dateFormat')) $('dateFormat').addEventListener('change', updateDatePreview);
+    if ($('lowStockThreshold')) $('lowStockThreshold').addEventListener('input', updateThresholdPreview);
+    document.querySelectorAll('.preset-threshold').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            $('lowStockThreshold').value = btn.getAttribute('data-value');
+            updateThresholdPreview();
+        });
+    });
+
+    // ---------- load ----------
     async function loadSettings() {
         try {
-            const res = await fetch('/api/settings');
+            var res = await fetch('/api/settings', { credentials: 'include' });
             if (!res.ok) throw new Error('Failed to load settings');
-            const data = await res.json();
+            var data = await res.json();
             if (!data.success) return;
-            const s = data.settings;
+            var s = data.settings || {};
+            loaded = s;
 
-            // Theme buttons
-            const lightBtn = document.getElementById('themeLight');
-            const darkBtn  = document.getElementById('themeDark');
-            const isDark   = s.theme === 'dark';
-            lightBtn.classList.toggle('border-amber-500', !isDark);
-            lightBtn.classList.toggle('bg-amber-50',     !isDark);
-            darkBtn.classList.toggle('border-amber-500', isDark);
-            darkBtn.classList.toggle('bg-amber-50',      isDark);
+            var theme = s.theme || 'auto';
+            setActiveTheme(theme);
+            $('fontSize').value   = s.font_size   || 'medium';
+            $('fontFamily').value = s.font_family || 'system';
+            $('fontWeight').value = s.font_weight || 'regular';
+            if ($('currencySymbol'))    $('currencySymbol').value    = s.currency_symbol || '₵';
+            if ($('currencyCode'))      $('currencyCode').value      = s.currency_code   || 'GHS';
+            if ($('lowStockThreshold')) $('lowStockThreshold').value = (s.low_stock_threshold != null ? s.low_stock_threshold : 10);
+            $('language').value   = s.language    || 'en';
+            $('dateFormat').value = s.date_format || 'DD/MM/YYYY';
 
-            const _el = (id) => document.getElementById(id);
-            if (_el('fontSize'))   _el('fontSize').value   = s.font_size   || 'medium';
-            if (_el('fontFamily')) _el('fontFamily').value = s.font_family || 'system';
-            if (_el('currencySymbol'))    _el('currencySymbol').value    = s.currency_symbol || '₵';
-            if (_el('currencyCode'))      _el('currencyCode').value      = s.currency_code   || 'GHS';
-            if (_el('language'))          _el('language').value          = s.language        || 'en';
-            if (_el('dateFormat'))        _el('dateFormat').value        = s.date_format     || 'DD/MM/YYYY';
-            if (_el('lowStockThreshold')) _el('lowStockThreshold').value =
-                (s.low_stock_threshold != null ? s.low_stock_threshold : 10);
+            try {
+                var cur = JSON.parse(localStorage.getItem('ox_app_settings') || '{}') || {};
+                localStorage.setItem('ox_app_settings', JSON.stringify(Object.assign(cur, {
+                    theme: theme, font_size: $('fontSize').value, font_family: $('fontFamily').value, font_weight: $('fontWeight').value
+                })));
+            } catch (e) {}
 
-            // Session info displays
-            const _ct = document.getElementById('currentThemeDisplay');
-            if (_ct) _ct.textContent = isDark ? 'Dark' : 'Light';
-            const _cd = document.getElementById('currentThresholdDisplay');
-            if (_cd) _cd.textContent = (s.low_stock_threshold != null ? s.low_stock_threshold : 10);
-
-            updateCurrencyPreview();
-            updateThresholdPreview();
+            updateCurrencyPreview(); updateThresholdPreview(); updateDatePreview();
             applyPreviewFont();
-            applyTheme(s.theme || 'light');
+            applyTheme(theme);
         } catch (err) {
             console.error('Error loading settings:', err);
         }
     }
 
-    // ===== THEME SELECTION =====
-    document.querySelectorAll('.theme-option').forEach(btn => {
-        btn.addEventListener('click', function () {
-            document.querySelectorAll('.theme-option').forEach(b => {
-                b.classList.remove('border-amber-500', 'bg-amber-50');
-            });
-            this.classList.add('border-amber-500', 'bg-amber-50');
-            const theme = this.dataset.theme || 'light';
-            document.getElementById('currentThemeDisplay').textContent =
-                theme === 'dark' ? 'Dark' : 'Light';
-            applyTheme(theme);
-        });
-    });
-
-    // ===== CURRENCY PREVIEW =====
-    function updateCurrencyPreview() {
-        const el = document.getElementById('currencySymbol');
-        const pv = document.getElementById('previewCurrency');
-        if (!el || !pv) return;
-        pv.textContent = el.value + '1,234.56';
-    }
-    const _csEl = document.getElementById('currencySymbol');
-    if (_csEl) _csEl.addEventListener('change', updateCurrencyPreview);
-
-    // ===== THRESHOLD PREVIEW + PRESETS =====
-    function updateThresholdPreview() {
-        const el = document.getElementById('lowStockThreshold');
-        if (!el) return;
-        const v = parseInt(el.value, 10);
-        const _pv = document.getElementById('previewThreshold');
-        const _cd = document.getElementById('currentThresholdDisplay');
-        if (_pv) _pv.textContent = isNaN(v) ? '10' : v;
-        if (_cd) _cd.textContent = isNaN(v) ? '10' : v;
-    }
-    const _thrEl = document.getElementById('lowStockThreshold');
-    if (_thrEl) _thrEl.addEventListener('input', updateThresholdPreview);
-    document.querySelectorAll('.preset-threshold').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const v = btn.getAttribute('data-value');
-            document.getElementById('lowStockThreshold').value = v;
-            updateThresholdPreview();
-        });
-    });
-
-    // ===== FONT PREVIEW (live) =====
-    document.getElementById('fontSize').addEventListener('change',   applyPreviewFont);
-    document.getElementById('fontFamily').addEventListener('change', applyPreviewFont);
-
-    // ===== SAVE =====
-    document.getElementById('saveSettingsBtn').addEventListener('click', async function () {
-        const btn    = this;
-        const status = document.getElementById('saveStatus');
-
+    // ---------- save ----------
+    $('saveSettingsBtn').addEventListener('click', async function () {
+        var btn = this, status = $('saveStatus');
         btn.disabled = true;
-        btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> ' + T.saving;
-        status.classList.remove('hidden', 'text-green-500', 'text-red-500');
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> ' + T.saving;
+        status.className = '';
 
-        const settings = {
-            theme:       document.querySelector('.theme-option.border-amber-500')?.dataset.theme || 'light',
-            font_size:   document.getElementById('fontSize').value,
-            font_family: document.getElementById('fontFamily').value,
+        var settings = {
+            theme:       activeTheme(),
+            font_size:   $('fontSize').value,
+            font_family: $('fontFamily').value,
+            font_weight: $('fontWeight').value,
+            language:    $('language').value,
+            date_format: $('dateFormat').value
         };
-        const _cs = document.getElementById('currencySymbol');
-        if (_cs) {
-            settings.currency_symbol     = _cs.value;
-            settings.currency_code       = document.getElementById('currencyCode').value;
-            settings.language            = document.getElementById('language').value;
-            settings.date_format         = document.getElementById('dateFormat').value;
-            settings.low_stock_threshold = parseInt(document.getElementById('lowStockThreshold').value, 10) || 10;
+        if ($('currencySymbol')) {
+            settings.currency_symbol     = $('currencySymbol').value;
+            settings.currency_code       = $('currencyCode').value;
+            settings.low_stock_threshold = parseInt($('lowStockThreshold').value, 10) || 10;
         }
 
         try {
-            const res = await fetch('/api/settings', {
-                method:  'POST',
+            var res = await fetch('/api/settings', {
+                method: 'POST', credentials: 'include',
                 headers: { 'Content-Type': 'application/json' },
-                body:    JSON.stringify(settings),
+                body: JSON.stringify(settings)
             });
-            const data = await res.json();
-
+            var data = await res.json();
             if (data.success) {
-                status.textContent = T.save_ok;
-                status.className = 'text-sm text-green-500';
-                applyTheme(settings.theme);
-
-                // Mirror to localStorage so the offline shell can pick up
-                // theme / font / language / threshold on its next open
-                // without needing a login round-trip.
+                status.textContent = T.save_ok; status.className = 'ok';
+                if (typeof window.applyAppSettings === 'function') window.applyAppSettings(settings);
+                else applyTheme(settings.theme);
                 try {
-                    localStorage.setItem('ox_app_settings', JSON.stringify(settings));
+                    var cur = JSON.parse(localStorage.getItem('ox_app_settings') || '{}') || {};
+                    localStorage.setItem('ox_app_settings', JSON.stringify(Object.assign(cur, settings)));
                     localStorage.setItem('ox_app_lang', settings.language);
                 } catch (e) {}
 
-                setTimeout(() => window.location.reload(), 1000);
+                // Language / currency / date format are rendered by the server, so reload for those only
+                var needsReload = (loaded.language && loaded.language !== settings.language) ||
+                                  (settings.currency_symbol && loaded.currency_symbol && loaded.currency_symbol !== settings.currency_symbol) ||
+                                  (loaded.date_format && loaded.date_format !== settings.date_format);
+                if (needsReload) setTimeout(function () { window.location.reload(); }, 900);
+                else setTimeout(function () { status.className = 'hidden'; }, 2000);
+                Object.assign(loaded, settings);
             } else {
-                status.textContent = '❌ ' + (data.error || T.save_fail);
-                status.className = 'text-sm text-red-500';
+                status.textContent = '❌ ' + (data.error || T.save_fail); status.className = 'bad';
             }
         } catch (err) {
-            status.textContent = '❌ ' + err.message;
-            status.className = 'text-sm text-red-500';
+            status.textContent = '❌ ' + err.message; status.className = 'bad';
         } finally {
             btn.disabled = false;
-            btn.innerHTML = '<i class="fas fa-save mr-1"></i> ' + T.save;
+            btn.innerHTML = '<i class="fas fa-save"></i> ' + T.save;
         }
     });
 
+    // ---------- app info ----------
     (function fillAppInfo() {
-        const modeEl   = document.getElementById('appModeDisplay');
-        const onlineEl = document.getElementById('appOnlineDisplay');
+        var modeEl = $('appModeDisplay'), onlineEl = $('appOnlineDisplay');
         if (modeEl) {
-            const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-            modeEl.textContent = isMobile
-                ? '{{ t("settings.mode_mobile") }}'
-                : '{{ t("settings.mode_desktop") }}';
+            var mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+            modeEl.textContent = mobile ? (pd.tModeMobile || 'Mobile') : (pd.tModeDesktop || 'Desktop');
         }
-        const renderOnline = () => {
+        function paint() {
             if (!onlineEl) return;
-            onlineEl.innerHTML = navigator.onLine
-                ? '{{ t("settings.online_yes") }}'
-                : '{{ t("settings.online_no") }}';
-        };
-        renderOnline();
-        window.addEventListener('online',  renderOnline);
-        window.addEventListener('offline', renderOnline);
+            onlineEl.textContent = navigator.onLine ? (pd.tOnlineYes || 'Online') : (pd.tOnlineNo || 'Offline');
+            onlineEl.style.color = navigator.onLine ? '#16a34a' : '#dc2626';
+        }
+        paint();
+        window.addEventListener('online', paint);
+        window.addEventListener('offline', paint);
     })();
+
+    (function fillSWVersion() {
+        var el = $('swVersionDisplay'); if (!el) return;
+        if (!('serviceWorker' in navigator)) { el.textContent = 'Not supported'; return; }
+        navigator.serviceWorker.getRegistration().then(function (reg) {
+            if (!reg) { el.textContent = 'Not registered'; return; }
+            var w = reg.active || reg.waiting || reg.installing;
+            if (!w) { el.textContent = 'Pending…'; return; }
+            var m = (w.scriptURL || '').match(/[?&]v=([^&]+)/);
+            var ver = m ? 'v' + m[1] : 'active';
+            el.innerHTML = '';
+            var s = document.createElement('span');
+            s.textContent = ver; s.style.color = reg.waiting ? '#d97706' : '#16a34a';
+            el.appendChild(s);
+            if (reg.waiting) {
+                var a = document.createElement('a');
+                a.href = '/update'; a.className = 'st-upd'; a.textContent = ' update ready';
+                el.appendChild(a);
+            }
+        }).catch(function () { el.textContent = 'Error'; });
+    })();
+
+    // ---------- receipt (admins) ----------
+    if ($('shopSettings')) {
+        var esc = function (s) {
+            return String(s == null ? '' : s).replace(/[&<>"']/g, function (m) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
+            });
+        };
+        var v = function (id) { var e = $(id); return e ? e.value.trim() : ''; };
+        var say = function (text, bad) {
+            var m = $('ssMsg'); if (!m) return;
+            m.textContent = text || ''; m.style.color = bad ? '#dc2626' : '#059669';
+        };
+
+        window.shopSetPreview = function () {
+            var box = $('ssPreview'); if (!box) return;
+            var cur = ($('currencySymbol') && $('currencySymbol').value) || (window.APP_SETTINGS && window.APP_SETTINGS.currencySymbol) || '₵';
+            var n = new Date();
+            var d = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0') +
+                    ' ' + String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0');
+            box.innerHTML =
+                '<div class="c shop">' + esc(v('ssShop') || 'SHOP NAME') + '</div>' +
+                '<div class="c small">' + esc(v('ssComp')) + '</div>' +
+                (v('ssPhone') ? '<div class="c small">Tel: ' + esc(v('ssPhone')) + '</div>' : '') +
+                (v('ssEmail') ? '<div class="c small">' + esc(v('ssEmail')) + '</div>' : '') +
+                '<hr><div class="small">Receipt No: 20260101120000</div><div class="small">Date: ' + d + '</div><hr>' +
+                '<div class="row b"><span>Item / Batch</span><span>Total</span></div>' +
+                '<div class="b">Sample item A</div>' +
+                '<div class="row small"><span>&nbsp;Batch 12 | 1 x ' + cur + '350.00</span><span>' + cur + '350.00</span></div>' +
+                '<div class="b">Sample item B</div>' +
+                '<div class="row small"><span>&nbsp;Batch 15 | 2 x ' + cur + '45.00</span><span>' + cur + '90.00</span></div>' +
+                '<hr><div class="row b" style="font-size:14px;"><span>TOTAL</span><span>' + cur + '440.00</span></div><hr>' +
+                '<div class="small b">PAYMENT METHOD:</div><div class="small">CASH</div><hr>' +
+                '<div class="c small">' + d + '</div>' +
+                '<div class="c"><i>' + esc(v('ssThanks')) + '</i></div>' +
+                '<div class="c small">' + esc(v('ssFooter')) + '</div><hr>' +
+                '<div class="c small">Powered by</div>' +
+                '<div class="c b small">' + esc(v('ssDev')) + '</div>' +
+                '<div class="c small">' + esc(v('ssDevC')) + '</div>';
+        };
+
+        $('ssFill').addEventListener('click', function () {
+            $('ssShop').value   = 'TOMFRIMP MOBICOM SOLUTIONS';
+            $('ssComp').value   = 'HOME OF COMPUTER, PHONES, AND ACCESSORIES';
+            $('ssThanks').value = 'Thank you for shopping with us!';
+            $('ssFooter').value = 'Come again anytime';
+            window.shopSetPreview();
+        });
+
+        $('ssSave').addEventListener('click', function () {
+            if (!v('ssShop')) { say('Shop name cannot be empty.', true); return; }
+            var payload = {
+                receipt_shop_name:  v('ssShop'),
+                receipt_complement: v('ssComp'),
+                receipt_phone:      v('ssPhone'),
+                receipt_email:      v('ssEmail'),
+                receipt_thank_you:  v('ssThanks'),
+                receipt_footer:     v('ssFooter')
+            };
+            // Developer credit: only the system admin may change it
+            payload.receipt_dev_name    = IS_OXBEE ? v('ssDev')  : ORIG_DEV_NAME;
+            payload.receipt_dev_contact = IS_OXBEE ? v('ssDevC') : ORIG_DEV_CONTACT;
+
+            var btn = $('ssSave'); btn.disabled = true; say('Saving…');
+            fetch('/api/app_settings', {
+                method: 'POST', credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            })
+            .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+            .then(function (res) {
+                if (!res.ok || !res.j.success) throw new Error((res.j && res.j.error) || 'Save failed');
+                say('Saved ✓');
+                try { Notifications.success('Receipt settings saved', 'Your receipt details were updated.'); } catch (e) {}
+                setTimeout(function () { var m = $('ssMsg'); if (m && m.textContent === 'Saved ✓') m.textContent = ''; }, 2000);
+            })
+            .catch(function (err) { say(err.message || 'Could not save. Check your connection.', true); })
+            .finally(function () { btn.disabled = false; });
+        });
+
+        ['ssShop', 'ssComp', 'ssPhone', 'ssEmail', 'ssThanks', 'ssFooter', 'ssDev', 'ssDevC'].forEach(function (id) {
+            var e = $(id); if (e) e.addEventListener('input', window.shopSetPreview);
+        });
+        window.shopSetPreview();
+    }
 
     loadSettings();
 });
-</script>
-
-<!-- ============ APP SETTINGS (shop-wide) ============ -->
-<script id="appSettingsBridge" data-role="{{ current_user.role if current_user else 'user' }}" data-username="{{ current_user.username if current_user else '' }}" data-is-oxbee="{{ 'true' if current_user and current_user.username.lower() == 'oxbee' else 'false' }}">
-(function() {
-    'use strict';
-    var API = '/api/app_settings';
-
-    function _el(tag, attrs, children) {
-        var e = document.createElement(tag);
-        if (attrs) for (var k in attrs) {
-            if (k === 'class') e.className = attrs[k];
-            else if (k === 'html') e.innerHTML = attrs[k];
-            else e.setAttribute(k, attrs[k]);
-        }
-        if (children) children.forEach(function(c) { if (c) e.appendChild(c); });
-        return e;
-    }
-
-    function _field(id, labelText, type, placeholder) {
-        return '<div>' +
-            '<label class="block text-xs font-medium text-gray-700 mb-1">' + labelText + '</label>' +
-            '<input type="' + (type||'text') + '" id="' + id + '" placeholder="' + (placeholder||'') +
-            '" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">' +
-            '</div>';
-    }
-
-    function _role() {
-        var s = document.getElementById('appSettingsBridge');
-        if (!s) return { admin: false, oxbee: false, username: '' };
-        var role = (s.getAttribute('data-role') || '').toLowerCase();
-        var username = (s.getAttribute('data-username') || '').toLowerCase();
-        var isOxbee = (s.getAttribute('data-is-oxbee') === 'true') || username === 'oxbee';
-        var isAdmin = role === 'admin' || isOxbee;
-        return { admin: isAdmin, oxbee: isOxbee, username: username };
-    }
-
-    function _buildSections() {
-        var R = _role();
-        // ── Section: CATEGORY LABELS ──
-        var cat = document.createElement('div');
-        cat.className = 'bg-white rounded-2xl shadow-sm p-5 border border-gray-100 mb-6';
-        cat.id = 'secAppCategory';
-        cat.innerHTML =
-            '<div class="flex items-center gap-2 mb-3">' +
-                '<i class="fas fa-tags text-emerald-500"></i>' +
-                '<h2 class="text-lg font-bold text-gray-800">Category &amp; Pages</h2>' +
-            '</div>' +
-            '<p class="text-xs text-gray-500 mb-4">Rename the accessory and screen labels used across the app, and choose whether Screen pages appear in the sidebar.</p>' +
-            '<div class="grid grid-cols-1 md:grid-cols-2 gap-3">' +
-                _field('appAccessoryLabel', 'Accessory label', 'text', 'Accessories') +
-                _field('appScreenLabel',    'Screen label',    'text', 'Screens') +
-            '</div>' +
-            '<label class="mt-3 flex items-center gap-2 cursor-pointer">' +
-                '<input type="checkbox" id="appShowScreenPages" class="h-4 w-4 rounded">' +
-                '<span class="text-sm text-gray-700">Show Screen pages in the sidebar</span>' +
-            '</label>' +
-            '<div class="mt-4 flex justify-end">' +
-                '<button type="button" id="saveAppCategoryBtn" class="bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-semibold">' +
-                    '<i class="fas fa-save mr-1"></i> Save Category Settings' +
-                '</button>' +
-            '</div>';
-
-        // ── Section: RECEIPT ──
-        var rc = document.createElement('div');
-        rc.className = 'bg-white rounded-2xl shadow-sm p-5 border border-gray-100 mb-6';
-        rc.id = 'secAppReceipt';
-        rc.innerHTML =
-            '<div class="flex items-center gap-2 mb-3">' +
-                '<i class="fas fa-receipt text-blue-500"></i>' +
-                '<h2 class="text-lg font-bold text-gray-800">Receipt Content</h2>' +
-            '</div>' +
-            '<p class="text-xs text-gray-500 mb-4">Customise what prints on every sales receipt. Leave a field blank to use the default.</p>' +
-            '<div class="grid grid-cols-1 md:grid-cols-2 gap-3">' +
-                _field('appReceiptShopName',   'Shop name',          'text', 'TOMFRIMP MOBICOM SOLUTIONS') +
-                _field('appReceiptComplement', 'Tagline / complement','text', 'HOME OF COMPUTER, PHONES, AND ACCESSORIES') +
-                _field('appReceiptPhone',      'Phone',              'text', '0246418380') +
-                _field('appReceiptEmail',      'Email',              'text', 'shop@example.com') +
-                _field('appReceiptThankYou',   'Thank-you line',     'text', 'Thank you for shopping with us!') +
-                _field('appReceiptFooter',     'Footer note',        'text', 'Come again anytime') +
-            '</div>' +
-            '<div class="mt-4 flex justify-end">' +
-                '<button type="button" id="saveAppReceiptBtn" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-semibold">' +
-                    '<i class="fas fa-save mr-1"></i> Save Receipt Settings' +
-                '</button>' +
-            '</div>';
-
-        return { cat: cat, receipt: rc };
-    }
-
-    function _getStatusEl() {
-        var s = document.getElementById('appSettingsStatus');
-        if (s) return s;
-        s = document.createElement('div');
-        s.id = 'appSettingsStatus';
-        s.className = 'hidden mb-4 p-3 rounded-lg text-sm';
-        // Target the scrollable container safely
-        var container = document.querySelector('.main-content .space-y-6') || document.querySelector('.main-content');
-        if (container) {
-            container.insertBefore(s, container.firstChild);
-        } else {
-            document.body.insertBefore(s, document.body.firstChild);
-        }
-        return s;
-    }
-
-    function _flash(msg, kind) {
-        var s = _getStatusEl();
-        s.className = 'mb-4 p-3 rounded-lg text-sm ' + (kind === 'error'
-            ? 'bg-red-50 text-red-700 border border-red-200'
-            : 'bg-emerald-50 text-emerald-700 border border-emerald-200');
-        s.textContent = msg;
-        setTimeout(function() {
-            s.className = 'hidden mb-4 p-3 rounded-lg text-sm';
-        }, 3500);
-    }
-
-    function _insertSections() {
-        var R = _role();
-        if (!R.admin) {
-            console.log('[appSettings] non-admin — skipping admin sections');
-            return;
-        }
-        if (document.getElementById('secAppCategory')) return;
-
-        // 1. Target the main scrollable container
-        var container = document.querySelector('.main-content .space-y-6') || document.querySelector('.main-content');
-        if (!container) {
-            console.warn('[appSettings] Could not find scrollable container');
-            return;
-        }
-
-        var blocks = _buildSections();
-        var anchors = container.querySelectorAll('h2, h3');
-        var sessionHeader = null;
-        
-        anchors.forEach(function(h) {
-            if (!sessionHeader && /session/i.test(h.textContent || '')) sessionHeader = h;
-        });
-
-        var insertBefore = null;
-        if (sessionHeader) {
-            // Find the closest structural parent block within the container
-            insertBefore = sessionHeader.closest('.mb-2') || sessionHeader.closest('.bg-white') || sessionHeader.parentNode;
-            // Ensure the parent is still the container, not body
-            if (insertBefore && insertBefore.parentNode !== container) {
-                insertBefore = sessionHeader.parentNode;
-            }
-        }
-
-        // 2. Insert strictly into the container, NEVER document.body
-        if (insertBefore && container.contains(insertBefore)) {
-            container.insertBefore(blocks.receipt, insertBefore);
-            container.insertBefore(blocks.cat, insertBefore);
-        } else {
-            // Fallback: append to the very bottom of the settings container
-            container.appendChild(blocks.cat);
-            container.appendChild(blocks.receipt);
-        }
-        _wire();
-    }
-
-    function _fill(data) {
-        if (!data) return;
-        function v(id, val) { var e = document.getElementById(id); if (e) e.value = val || ''; }
-        function c(id, val) { var e = document.getElementById(id); if (e) e.checked = !!val; }
-        v('appAccessoryLabel', data.accessory_label);
-        v('appScreenLabel', data.screen_label);
-        c('appShowScreenPages', data.show_screen_pages);
-        v('appReceiptShopName', data.receipt_shop_name);
-        v('appReceiptComplement', data.receipt_complement);
-        v('appReceiptPhone', data.receipt_phone);
-        v('appReceiptEmail', data.receipt_email);
-        v('appReceiptThankYou', data.receipt_thank_you);
-        v('appReceiptFooter', data.receipt_footer);
-    }
-
-    function _collectCategory() {
-        return {
-            accessory_label: document.getElementById('appAccessoryLabel').value.trim() || 'Accessories',
-            screen_label:    document.getElementById('appScreenLabel').value.trim()    || 'Screens',
-            show_screen_pages: document.getElementById('appShowScreenPages').checked ? 1 : 0,
-        };
-    }
-    function _collectReceipt() {
-        var R = _role();
-        var out = {
-            receipt_shop_name:   document.getElementById('appReceiptShopName').value.trim(),
-            receipt_complement:  document.getElementById('appReceiptComplement').value.trim(),
-            receipt_phone:       document.getElementById('appReceiptPhone').value.trim(),
-            receipt_email:       document.getElementById('appReceiptEmail').value.trim(),
-            receipt_thank_you:   document.getElementById('appReceiptThankYou').value.trim(),
-            receipt_footer:      document.getElementById('appReceiptFooter').value.trim(),
-        };
-        
-        return out;
-    }
-
-    function _save(payload, btn) {
-        btn.disabled = true;
-        var original = btn.innerHTML;
-        btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Saving…';
-        fetch(API, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify(payload),
-        })
-        .then(function(r) { return r.json(); })
-        .then(function(j) {
-            if (j && j.success) {
-                _flash('Saved. Reload the page to see the new labels everywhere.', 'ok');
-                if (payload.show_screen_pages !== undefined) {
-                    setTimeout(function() { window.location.reload(); }, 800);
-                }
-            } else {
-                _flash('Save failed: ' + ((j && j.error) || 'unknown error'), 'error');
-            }
-        })
-        .catch(function(e) { _flash('Network error: ' + e.message, 'error'); })
-        .finally(function() {
-            btn.disabled = false;
-            btn.innerHTML = original;
-        });
-    }
-
-    function _wire() {
-        var b1 = document.getElementById('saveAppCategoryBtn');
-        var b2 = document.getElementById('saveAppReceiptBtn');
-        if (b1 && !b1._wired) { b1._wired = true; b1.addEventListener('click', function(){ _save(_collectCategory(), b1); }); }
-        if (b2 && !b2._wired) { b2._wired = true; b2.addEventListener('click', function(){ _save(_collectReceipt(), b2); }); }
-    }
-
-    function _load() {
-        fetch(API, { credentials: 'include' })
-            .then(function(r) { return r.json(); })
-            .then(function(j) { if (j && j.success) _fill(j.settings); })
-            .catch(function(e) { console.warn('[appSettings] load failed:', e); });
-    }
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', function() { _load(); });
-    } else {
-        _load();
-    }
-    // Try again shortly in case another script also mutates the DOM
-    setTimeout(_insertSections, 500);
-})();
 </script>
 {% endblock %}

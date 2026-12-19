@@ -4,6 +4,34 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>OX Smart POS</title>
+    <script id="ox-shell-early-theme">
+    /* Apply the saved look before first paint. Default = auto (light 6am-6pm, dark at night). */
+    (function () {
+        var r = document.documentElement, s = {};
+        try { s = JSON.parse(localStorage.getItem('ox_app_settings') || '{}') || {}; } catch (e) {}
+        var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+        function valid(t) { return /^(auto|system|light|dark)$/.test(t || '') ? t : 'auto'; }
+        window.oxResolveTheme = function (p) {
+            if (p === 'system') return (mq && mq.matches) ? 'dark' : 'light';
+            if (p === 'auto') { var h = new Date().getHours(); return (h >= 6 && h < 18) ? 'light' : 'dark'; }
+            return p === 'dark' ? 'dark' : 'light';
+        };
+        var pref = valid(s.theme);
+        r.setAttribute('data-theme-pref', pref);
+        r.setAttribute('data-theme', window.oxResolveTheme(pref));
+        if (/^(regular|medium|bold)$/.test(s.font_weight || '')) r.setAttribute('data-font-weight', s.font_weight);
+        function refresh() {
+            var p = r.getAttribute('data-theme-pref');
+            if (p !== 'auto' && p !== 'system') return;
+            if (typeof window.applyAppTheme === 'function') window.applyAppTheme(p);
+            else r.setAttribute('data-theme', window.oxResolveTheme(p));
+        }
+        setInterval(refresh, 30000);
+        document.addEventListener('visibilitychange', refresh);
+        if (mq && mq.addEventListener) mq.addEventListener('change', refresh);
+    })();
+    </script>
+
     <link rel="stylesheet" href="tailwind.min.css">
     <style>
         :root {
@@ -398,13 +426,66 @@
 }
 </style>
 
+
+<style id="ox-shell-modern">
+/* OX_SHELL_MODERN_V1 - navy / violet look, same palette as the web app */
+:root {
+    --bg:#0b1226; --bg-card:#131c38; --bg-hover:#1a2547; --border:#243056; --border-soft:#1b2748;
+    --text:#e6ebff; --text-dim:#a5b1d4; --text-faint:#7685ad;
+    --accent:#7c5cff; --accent-dim:#a78bfa; --indigo:#a5b4fc;
+    --grad:linear-gradient(135deg,#5b4df0 0%,#7c5cff 100%);
+}
+html[data-theme="light"] {
+    --bg:#eef2fb; --bg-card:#ffffff; --bg-hover:#f3f6fd; --border:#d5dcec; --border-soft:#e3e8f4;
+    --text:#0f1b3d; --text-dim:#475569; --text-faint:#64748b;
+    --accent:#5b4df0; --accent-dim:#7c5cff; --indigo:#4f46e5;
+}
+html[data-theme="light"] body { background: var(--bg) !important; color: var(--text) !important; }
+html[data-theme="light"] .shell-topbar { background: var(--bg); }
+html[data-theme="light"] .brand { color: var(--indigo); }
+
+#landingView, #loginView {
+    background:
+        radial-gradient(60% 50% at 10% 0%, rgba(124,92,255,.22), transparent 70%),
+        radial-gradient(55% 45% at 100% 100%, rgba(6,182,212,.18), transparent 70%),
+        var(--bg);
+}
+.landing-box, .login-box { position: relative; overflow: hidden; border-radius: 24px; box-shadow: 0 28px 70px rgba(0,0,0,.45); }
+html[data-theme="light"] .landing-box, html[data-theme="light"] .login-box { box-shadow: 0 28px 70px rgba(30,58,138,.16); }
+.landing-box::before, .login-box::before { content:""; position:absolute; left:0; right:0; top:0; height:4px; background:linear-gradient(90deg,#5b4df0,#7c5cff,#06b6d4); }
+.landing-box h1, .login-box h1 { color: var(--text); font-weight: 800; letter-spacing: -.4px; }
+.landing-logo, .login-logo, .brand-icon {
+    background: linear-gradient(135deg,#5b4df0 0%,#7c5cff 55%,#06b6d4 100%);
+    box-shadow: 0 12px 28px rgba(91,77,240,.45);
+}
+.landing-logo, .login-logo { color:#fff; font-weight:900; letter-spacing:-1px; font-size:1.4rem; gap:2px; }
+.landing-logo svg, .login-logo svg { width:.95rem; height:.95rem; margin-top:-.55rem; stroke:#fde68a; }
+.landing-btn { background: var(--bg-hover); border-radius: 16px; }
+.landing-btn:hover { border-color: var(--accent); box-shadow: 0 8px 20px rgba(0,0,0,.25); }
+.landing-btn-offline { background: var(--grad) !important; border-color: transparent !important; color:#fff; box-shadow: 0 10px 24px rgba(91,77,240,.4); }
+.landing-btn-offline .landing-btn-title, .landing-btn-offline .landing-btn-desc { color:#fff !important; }
+.landing-btn-offline .landing-btn-icon { background: rgba(255,255,255,.2); }
+
+.login-box button#loginBtn, .dash-filter .apply-btn, .btn-primary, .pending-modal-footer .btn-primary {
+    background: var(--grad) !important; color:#fff !important; box-shadow: 0 8px 20px rgba(91,77,240,.4);
+}
+.login-box input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(124,92,255,.2); }
+.menu-item.active { background: var(--grad); color:#fff; }
+.cal-day.cal-selected { background: var(--grad) !important; color:#fff !important; }
+.user-chip .user-icon { background: var(--grad); color:#fff; }
+.toast { background: var(--grad); color:#fff; }
+.notif-bell.active { background: rgba(124,92,255,.16); color: var(--accent); }
+.notif-item.unread { background: rgba(124,92,255,.07); }
+.notif-item.unread::before { background: var(--accent); }
+.hu-action-btn, .notif-action-btn { background: rgba(124,92,255,.2); color:#c4b5fd; border-color: rgba(124,92,255,.45); }
+</style>
 </head>
 <body>
 
 <!-- LANDING VIEW -->
 <div id="landingView">
     <div class="landing-box">
-        <div class="landing-logo">🧾</div>
+        <div class="landing-logo">OX<svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.4 10.2a2 2 0 0 0 2 1.5h7.4a2 2 0 0 0 1.9-1.4L20 8H6.2"/><circle cx="10" cy="19.5" r="1.2"/><circle cx="17" cy="19.5" r="1.2"/></svg></div>
         <h1>OX Smart POS</h1>
         <p class="landing-sub" data-i18n="shell.landing.sub">Choose how to use the app</p>
         <button class="landing-btn landing-btn-offline" onclick="goOffline()" type="button">
@@ -429,7 +510,7 @@
 <div id="loginView" class="hidden">
     <div class="login-box">
         <button type="button" class="login-back" onclick="backToLanding()" aria-label="Back to mode selection">← Mode</button>
-        <div class="login-logo">🧾</div>
+        <div class="login-logo">OX<svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.4 10.2a2 2 0 0 0 2 1.5h7.4a2 2 0 0 0 1.9-1.4L20 8H6.2"/><circle cx="10" cy="19.5" r="1.2"/><circle cx="17" cy="19.5" r="1.2"/></svg></div>
         <h1>OX Smart POS</h1>
         <p class="subtitle" data-i18n="shell.login.sub">Sign in to enable offline mode</p>
         <label for="loginUser" data-i18n="shell.login.username">Username</label>
@@ -442,7 +523,7 @@
         <button id="loginBtn" onclick="doLogin()" data-i18n="shell.login.signin">Sign In</button>
         <div class="login-error" id="loginError"></div>
         <button type="button" id="createAccountBtn" onclick="openSignup(event)" style="width:100%; margin-top:14px; padding:12px; background:transparent; color:var(--accent); border:1px solid var(--accent); border-radius:11px; font-size:0.9rem; font-weight:700; cursor:pointer; transition: background 0.15s, transform 0.1s;">✨ Create Account</button>
-        <div class="login-hint" data-i18n="shell.login.hint">First sign-in requires internet.<br>After that, the app works offline.</div>
+        <div class="login-hint" data-i18n="shell.login.hint">First sign-in requires internet. After that, the app works offline.</div>
     </div>
 </div>
 
@@ -601,17 +682,20 @@ function _currentUserId() {
 window._currentUserId = _currentUserId;
 
 window.applyAppTheme = function (theme) {
-    theme = (theme === 'light') ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', theme);
-    if (document.body) { document.body.classList.toggle('dark-theme', theme === 'dark'); document.body.classList.toggle('light-theme', theme === 'light'); }
+    theme = /^(auto|system|light|dark)$/.test(theme || '') ? theme : 'auto';
+    document.documentElement.setAttribute('data-theme-pref', theme);
+    var eff = window.oxResolveTheme ? window.oxResolveTheme(theme) : (theme === 'dark' ? 'dark' : 'light');
+    document.documentElement.setAttribute('data-theme', eff);
+    if (document.body) { document.body.classList.toggle('dark-theme', eff === 'dark'); document.body.classList.toggle('light-theme', eff !== 'dark'); }
 };
 
 (function _bootSettings() {
     let s = null;
     try { const raw = localStorage.getItem('ox_app_settings'); if (raw) s = JSON.parse(raw); } catch (e) {}
     s = s || {};
-    const theme = (s.theme === 'light') ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', theme);
+    const theme = /^(auto|system|light|dark)$/.test(s.theme || '') ? s.theme : 'auto';
+    document.documentElement.setAttribute('data-theme-pref', theme);
+    document.documentElement.setAttribute('data-theme', window.oxResolveTheme(theme));
     if (s.font_family) document.documentElement.setAttribute('data-font-family', s.font_family);
     if (s.font_size) document.documentElement.setAttribute('data-font-size', s.font_size);
     try { const rawI18n = localStorage.getItem('ox_app_i18n'); if (rawI18n) window.OX_I18N = JSON.parse(rawI18n); const lang = localStorage.getItem('ox_app_lang'); if (lang) window.OX_LANG = lang; } catch (e) {}
@@ -625,8 +709,9 @@ window.applyAppTheme = function (theme) {
             const s = window.OX_SERVER_SETTINGS;
             if (s.font_family) document.documentElement.setAttribute('data-font-family', s.font_family);
             if (s.font_size) document.documentElement.setAttribute('data-font-size', s.font_size);
-            const theme = (s.theme === 'light') ? 'light' : 'dark';
-            document.documentElement.setAttribute('data-theme', theme);
+            const theme = /^(auto|system|light|dark)$/.test(s.theme || '') ? s.theme : 'auto';
+    document.documentElement.setAttribute('data-theme-pref', theme);
+    document.documentElement.setAttribute('data-theme', window.oxResolveTheme(theme));
             if (s.language) window.OX_LANG = s.language;
             window.OX_SETTINGS = Object.assign(window.OX_SETTINGS || {}, s);
             window.OX_LOW_STOCK_THRESHOLD = parseInt(s.low_stock_threshold, 10) || 10;
@@ -723,7 +808,7 @@ document.addEventListener('DOMContentLoaded', function () {
 window.addEventListener('ox:settingsChanged', function (ev) {
     if (typeof _applyStaticI18n === 'function') _applyStaticI18n();
     const s = (ev && ev.detail) || {};
-    const theme = (s.theme === 'light') ? 'light' : 'dark';
+    const theme = /^(auto|system|light|dark)$/.test(s.theme || '') ? s.theme : 'auto';
     window.applyAppTheme(theme);
     window.oxSettings = { theme, currency_symbol: s.currency_symbol || '₵', currency_code: s.currency_code || 'GHS', language: s.language || 'en', date_format: s.date_format || 'DD/MM/YYYY' };
 });
@@ -2298,82 +2383,12 @@ setInterval(async function() {
 <!-- MEGA_UI_V1 — AI Chat (drag handle + New Chat) + Calculator    -->
 <!-- ============================================================ -->
 <style>
-    #ai-assistant-btn {
-        position: fixed; bottom: 24px; right: 84px;
-        width: 56px; height: 56px; border-radius: 50%;
-        background: #4f46e5; color: white;
-        display: flex; align-items: center; justify-content: center;
-        box-shadow: 0 4px 12px rgba(79, 70, 229, 0.4);
-        cursor: grab; z-index: 999998; font-size: 28px;
-        user-select: none; touch-action: none;
-    }
-    #ai-chat-window {
-        position: fixed; bottom: 90px; right: 24px;
-        width: 350px; max-width: calc(100vw - 24px);
-        height: 500px; max-height: calc(100vh - 120px);
-        background: white; border-radius: 12px;
-        box-shadow: 0 10px 25px rgba(0,0,0,0.2);
-        display: none; flex-direction: column; z-index: 999999;
-        border: 1px solid #e5e7eb; overflow: hidden;
-        resize: both;
-        min-width: 300px;
-        min-height: 300px;
-    }
-    #ai-chat-header {
-        background: #4f46e5; color: white; padding: 10px 12px;
-        display: flex; align-items: center; gap: 8px;
-        font-weight: bold; cursor: grab; user-select: none;
-        touch-action: none;
-    }
-    #ai-chat-drag-handle {
-        font-size: 1rem; line-height: 1;
-        padding: 2px 8px; background: rgba(255,255,255,0.18);
-        border-radius: 6px; cursor: grab; flex-shrink: 0;
-    }
-    #ai-chat-title { flex: 1; font-size: 0.9rem; }
-    .ai-hdr-btn {
-        cursor: pointer; font-size: 12px; background: rgba(255,255,255,0.2);
-        padding: 4px 8px; border-radius: 4px; border: none;
-        color: white; font-weight: 700;
-    }
-    .ai-hdr-btn:hover { background: rgba(255,255,255,0.3); }
-    #ai-chat-history-btn { cursor: pointer; font-size: 12px; background: rgba(255,255,255,0.2); padding: 4px 8px; border-radius: 4px; }
-    #ai-chat-body { flex: 1; padding: 12px; overflow-y: auto; background: #f9fafb; display: flex; flex-direction: column; }
-    #ai-chat-input-area { display: flex; padding: 12px; background: white; border-top: 1px solid #e5e7eb; }
-    #ai-chat-input { flex: 1; border: 1px solid #d1d5db; border-radius: 20px; padding: 8px 12px; outline: none; }
-    #ai-chat-send { background: #4f46e5; color: white; border: none; border-radius: 50%; width: 36px; height: 36px; margin-left: 8px; cursor: pointer; }
-    .ai-msg { margin-bottom: 10px; padding: 8px 12px; border-radius: 8px; font-size: 13px; max-width: 85%; line-height: 1.4; }
-    .ai-msg.bot { background: #e0e7ff; color: #3730a3; align-self: flex-start; border-bottom-left-radius: 0; }
-    .ai-msg.user { background: #4f46e5; color: white; align-self: flex-end; margin-left: auto; border-bottom-right-radius: 0; }
     #calc-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: none; align-items: center; justify-content: center; z-index: 999999; }
     #calc-box { background: white; padding: 20px; border-radius: 12px; width: 95vw; max-width: 400px; }
     #calc-screen { width: 100%; height: 50px; text-align: right; font-size: 24px; margin-bottom: 10px; border: 1px solid #ccc; border-radius: 6px; padding: 5px; background: #f8f9fa; }
     .calc-btn { width: 22%; height: 50px; margin: 1%; font-size: 18px; border: none; border-radius: 6px; background: #e5e7eb; cursor: pointer; }
     .calc-btn.op { background: #fcd34d; }
 </style>
-
-<div id="ai-assistant-btn" onclick="toggleAIChat()">
-    🤖
-    
-</div>
-
-<div id="ai-chat-window">
-    <div id="ai-chat-header">
-        <span id="ai-chat-drag-handle" title="Drag to move">⠿</span>
-        <span id="ai-chat-title">🤖 Smart Assistant</span>
-        <button class="ai-hdr-btn" onclick="startNewChat(event)" title="New chat">+ New</button>
-        <button class="ai-hdr-btn" id="ai-chat-history-btn" onclick="toggleChatHistory()">History</button>
-        <span style="cursor:pointer; font-size:1.2rem;" onclick="toggleAIChat()">✕</span>
-    </div>
-    <div id="ai-chat-history-list" class="hidden" style="padding: 10px; background: #f3f4f6; border-bottom: 1px solid #ddd; max-height: 150px; overflow-y: auto;"></div>
-    <div id="ai-chat-body">
-        <div class="ai-msg bot">Hello! 👋 I am your Smart Assistant. I can check stock, analyze sales, or guide you. Try asking "how many products do I have?"</div>
-    </div>
-    <div id="ai-chat-input-area">
-        <textarea id="ai-chat-input" rows="1" placeholder="Ask about your data..." onkeypress="if(event.key==='Enter' && !event.shiftKey) { event.preventDefault(); sendAIMessage(); }" style="resize:none; overflow-y:hidden;"></textarea>
-        <button id="ai-chat-send" onclick="sendAIMessage()">➤</button>
-    </div>
-</div>
 
 <div id="calc-modal">
     <div id="calc-box">
@@ -2425,605 +2440,8 @@ function calcPress(val) {
 }
 window.calcPress = calcPress;
 
-// --- SMART AI ENGINE (PHASE 2) ---
-async function _buildAIContext() {
-    if (typeof db === 'undefined' || !db) return null;
-    try {
-        const [products, batches, sales, sales_items, claims] = await Promise.all([
-            db.products.toArray().catch(() => []),
-            db.batches.toArray().catch(() => []),
-            db.sales.toArray().catch(() => []),
-            db.sales_items.toArray().catch(() => []),
-            db.claims.toArray().catch(() => [])
-        ]);
-
-        const activeSales = sales.filter(s => !s.reversed);
-        const todayStr = new Date().toISOString().slice(0, 10);
-        const isToday = (d) => String(d || '').startsWith(todayStr);
-        
-        // Today's Sales
-        const todaySales = activeSales.filter(s => isToday(s.date));
-        const todayRevenue = todaySales.reduce((sum, s) => sum + parseFloat(s.total || 0), 0);
-        const todayProfit = todaySales.reduce((sum, s) => sum + parseFloat(s.profit || 0), 0);
-        
-        // Today's Items
-        const todayItems = {};
-        sales_items.forEach(si => {
-            const parentSale = activeSales.find(s => s.id === si.sale_id);
-            if (parentSale && isToday(parentSale.date)) {
-                const pid = si.product_id;
-                todayItems[pid] = (todayItems[pid] || 0) + parseInt(si.quantity || 0, 10);
-            }
-        });
-
-        // Today's Purchases & Claims
-        const todayPurchases = batches.filter(b => isToday(b.date) && (b.action === 'added' || b.action === 'added_from_excel' || b.action === 'added_from_import'));
-        const todayClaims = claims.filter(c => isToday(c.created_at));
-
-        const totalRevenue = activeSales.reduce((sum, s) => sum + parseFloat(s.total || 0), 0);
-        const totalProfit = activeSales.reduce((sum, s) => sum + parseFloat(s.profit || 0), 0);
-
-        const slimProducts = products.slice(0, 200).map(p => ({
-            id: p.id, name: p.name, brand: p.brand || '',
-            category: p.category || '', stock: p.stock || 0,
-            selling_price: parseFloat(p.selling_price || 0),
-            cost_price: parseFloat(p.cost_price || 0)
-        }));
-
-        const batchMap = {};
-        batches.forEach(b => {
-            const pid = b.product_id;
-            if (!pid) return;
-            if (!batchMap[pid]) batchMap[pid] = { count: 0, remaining: 0, claimed: 0 };
-            batchMap[pid].count++;
-            batchMap[pid].remaining += parseInt(b.remaining_quantity || 0, 10);
-            batchMap[pid].claimed += parseInt(b.claimed_quantity || 0, 10);
-        });
-        const batchAggregates = Object.entries(batchMap).map(([pid, s]) => ({
-            product_id: parseInt(pid, 10),
-            batch_count: s.count,
-            total_remaining: s.remaining,
-            total_claimed: s.claimed
-        }));
-
-        const qtyByProduct = {};
-        sales_items.forEach(si => {
-            const pid = si.product_id;
-            if (!pid) return;
-            qtyByProduct[pid] = (qtyByProduct[pid] || 0) + parseInt(si.quantity || 0, 10);
-        });
-        const topSellers = Object.entries(qtyByProduct)
-            .sort((a, b) => b[1] - a[1])
-            .slice(0, 10)
-            .map(([pid, qty]) => {
-                const p = products.find(x => String(x.id) === String(pid));
-                return { name: p ? p.name : ('#' + pid), qty };
-            });
-
-        return {
-            summary: {
-                total_products: products.length,
-                total_batches: batches.length,
-                total_sales: activeSales.length,
-                total_revenue: totalRevenue,
-                total_profit: totalProfit,
-                today_sales_count: todaySales.length,
-                today_revenue: todayRevenue,
-                today_profit: todayProfit,
-                today_purchases_count: todayPurchases.length,
-                today_claims_count: todayClaims.length,
-                today_items: Object.keys(todayItems).map(pid => {
-                    const p = products.find(x => String(x.id) === String(pid));
-                    return { name: p ? p.name : 'Unknown', qty: todayItems[pid] };
-                })
-            },
-            products: slimProducts,
-            batch_aggregates: batchAggregates,
-            top_sellers: topSellers
-        };
-    } catch (e) {
-        console.warn('[ai] buildAIContext failed:', e);
-        return null;
-    }
-}
-
-function _aiHistoryKey() {
-    try {
-        var u = JSON.parse(localStorage.getItem('ox_shell_user') || 'null');
-        if (!u) u = JSON.parse(localStorage.getItem('ox_user') || 'null');
-        if (u && u.id != null) return 'ox_ai_history_u' + String(u.id);
-        if (u && u.username) return 'ox_ai_history_' + String(u.username).toLowerCase();
-    } catch (e) {}
-    return 'ox_ai_history_anon';
-}
-function _aiAdviceKey() {
-    return _aiHistoryKey().replace('ox_ai_history', 'ox_ai_advice');
-}
-window.__aiHistoryKey = _aiHistoryKey;
-window.__aiAdviceKey = _aiAdviceKey;
-
-const OX_AI = {
-    chatHistory: JSON.parse(localStorage.getItem(_aiHistoryKey()) || '[]'),
-    currentChatId: Date.now(),
-    adviceCount: 0,
-
-    // Initialize AI, load history, and run background advice
-    init: function() {
-        this._refreshHistory();
-        this.loadChat(this.currentChatId);
-        // PHASE4 — proactive AI alerts disabled; stock alerts via Notifications
-    },
-
-    _refreshHistory: function() {
-        try {
-            this.chatHistory = JSON.parse(localStorage.getItem(_aiHistoryKey()) || '[]');
-        } catch (e) { this.chatHistory = []; }
-        this.currentChatId = Date.now();
-    },
-
-    // Format markdown-like bold text
-    formatText: function(text) {
-        return text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
-    },
-
-    // Add message to UI and history
-    addMessage: function(role, text) {
-        const body = document.getElementById('ai-chat-body');
-        if (body) {
-            body.innerHTML += `<div class="ai-msg ${role}">${this.formatText(text)}</div>`;
-            body.scrollTop = body.scrollHeight;
-        }
-        
-        let chat = this.chatHistory.find(c => c.id === this.currentChatId);
-        if (!chat) {
-            chat = { id: this.currentChatId, title: text.substring(0, 20) + '...', messages: [] };
-            this.chatHistory.push(chat);
-        }
-        chat.messages.push({ role: role, text: text });
-        localStorage.setItem(_aiHistoryKey(), JSON.stringify(this.chatHistory));
-    },
-
-    // Process user input
-    processQuery: async function(text) {
-        const lower = text.toLowerCase();
-        
-        // 1. Navigation Intents
-        if (lower.includes('open ') || lower.includes('go to ') || lower.includes('navigate to ')) {
-            if (lower.includes('dashboard') || lower.includes('home')) return this.navigate('dashboard');
-            if (lower.includes('product')) return this.navigate('products');
-            if (lower.includes('sale')) return this.navigate('sales');
-            if (lower.includes('purchase')) return this.navigate('purchases');
-            if (lower.includes('claim')) return this.navigate('claims');
-            if (lower.includes('settings')) return this.navigate('settings');
-        }
-
-        // 2. Price / Stock Lookup
-        if (lower.includes('price') || lower.includes('stock') || lower.includes('find') || lower.includes('how much')) {
-            let term = lower.replace('what is the price of', '')
-                            .replace('how much is', '')
-                            .replace('find', '')
-                            .replace('stock of', '')
-                            .replace('in purchases', '')
-                            .replace('in products', '')
-                            .replace('?', '').trim();
-            
-            if (term.length > 2 && typeof db !== 'undefined' && db) {
-                try {
-                    const products = await db.products.toArray();
-                    const match = products.find(p => 
-                        (p.name && p.name.toLowerCase().includes(term)) || 
-                        (p.brand && p.brand.toLowerCase().includes(term))
-                    );
-                    
-                    if (match) {
-                        let reply = `I found **${match.name}** (${match.brand || 'No brand'}).\n`;
-                        reply += `💰 Price: **₵${match.selling_price}**\n`;
-                        reply += `📦 Stock: **${match.stock || 0}** left.`;
-                        
-                        if (lower.includes('purchase') || lower.includes('buy')) {
-                            reply += `\n\n*Tip: You can restock this item in the Purchases page.*`;
-                        }
-                        return reply;
-                    } else {
-                        return `I searched your inventory but couldn't find any product matching "${term}".`;
-                    }
-                } catch (e) { console.warn(e); }
-            }
-        }
-
-        // 3. Batch Lookup
-        if (lower.includes('batch ')) {
-            const match = lower.match(/batch\s+(\d+)/);
-            if (match && match[1] && typeof db !== 'undefined' && db) {
-                const batchId = match[1];
-                try {
-                    const batches = await db.batches.toArray();
-                    const batch = batches.find(b => b.id == batchId || b.batch_id == batchId);
-                    if (batch) {
-                        return `📦 **Batch #${batchId}**\nProduct: ${batch.name || 'Unknown'}\nStatus: ${batch.remaining_quantity > 0 ? 'In Stock' : 'Depleted'}\nRemaining: **${batch.remaining_quantity}**\nClaimed: ${batch.claimed_quantity}\nSelling Price: ₵${batch.selling_price}`;
-                    }
-                } catch (e) {}
-            }
-        }
-
-        // 4. General Analytics (Fallback)
-        try {
-            if (typeof db !== 'undefined' && db) {
-                if (lower.includes('batch') || lower.includes('batches')) {
-                    const count = await db.batches.count();
-                    return `Currently, you have **${count}** batches in your inventory.`;
-                } else if (lower.includes('product')) {
-                    const count = await db.products.count();
-                    return `Currently, you have **${count}** products registered in your system.`;
-                } else if (lower.includes('sales') || lower.includes('profit')) {
-                    const sales = await db.sales.toArray();
-                    const total = sales.reduce((s, x) => s + (x.total || 0), 0);
-                    return `You have recorded **${sales.length}** sales, totaling **₵${total.toFixed(2)}**.`;
-                }
-            }
-        } catch (e) {}
-
-        // 5. Greetings / Default
-        if (lower.includes('hello') || lower.includes('hi') || lower.includes('hey')) {
-            return "Hello! 👋 How can I help you manage your store today? You can ask me to 'find MTN broadband', 'open products', or 'what should I buy?'.";
-        }
-
-        return "I'm your Smart POS Assistant. I can check stock, analyze sales, or navigate the app. Try asking: 'find iPhone 12', 'open dashboard', or 'what should I buy?'.";
-    },
-
-    // Navigation helper
-    navigate: function(view) {
-        // 1. Offline Shell Navigation
-        if (typeof switchView === 'function') {
-            try {
-                switchView(view);
-                return `🚀 Navigating to the **${view}** page.`;
-            } catch (e) {}
-        }
-        
-        // 2. Online Base Navigation
-        const routes = {
-            dashboard: '/',
-            products: '/products',
-            sales: '/sales',
-            purchases: '/purchases',
-            claims: '/claims',
-            settings: '/settings'
-        };
-        if (routes[view]) {
-            setTimeout(() => window.location.href = routes[view], 800);
-            return `🚀 Taking you to the **${view}** page...`;
-        }
-        return `I couldn't find the page "${view}".`;
-    },
-
-    // Run background analysis for proactive advice
-    runBackgroundAdvice: async function() {
-        if (typeof db === 'undefined' || !db) return;
-        
-        try {
-            // Wait a few seconds for data to load before analyzing
-            await new Promise(r => setTimeout(r, 3000));
-            
-            const products = await db.products.toArray();
-            const sales = await db.sales.toArray();
-            const batches = await db.batches.toArray();
-
-            if (!products.length || !sales.length) return;
-
-            // Find top selling products
-            const salesItems = await db.sales_items.toArray();
-            const qtyMap = {};
-            salesItems.forEach(item => {
-                if (item.product_id) qtyMap[item.product_id] = (qtyMap[item.product_id] || 0) + (item.quantity || 0);
-            });
-
-            const topProductId = Object.keys(qtyMap).sort((a, b) => qtyMap[b] - qtyMap[a])[0];
-            
-            if (topProductId) {
-                const product = products.find(p => p.id == topProductId);
-                if (product && product.stock < 10) {
-                    const msg = `⚠️ **Stock Alert**: **${product.name}** is your top seller but you only have **${product.stock}** left! Consider restocking.`;
-                    this.triggerAdviceBadge(msg);
-                }
-            }
-        } catch (e) {
-            console.warn('[AI Advice] Background analysis failed:', e);
-        }
-    },
-
-    // Show badge and store advice
-    triggerAdviceBadge: function(message) {
-        // PHASE4 — AI proactive alerts disabled; stock alerts via Notifications
-        return;
-    },
-
-    // Load a specific chat
-    loadChat: function(id) {
-        this.currentChatId = id;
-        const list = document.getElementById('ai-chat-history-list');
-        if (list) list.classList.add('hidden');
-        
-        const chat = this.chatHistory.find(c => c.id === id) || { id: id, title: 'New Chat', messages: [] };
-        const body = document.getElementById('ai-chat-body');
-        if (!body) return;
-        
-        if (chat.messages.length === 0) {
-            body.innerHTML = `<div class="ai-msg bot">Hello! 👋 I am your Smart Assistant. I can check stock, navigate pages, or guide you. Try asking "what should I buy?"</div>`;
-        } else {
-            body.innerHTML = chat.messages.map(m => `<div class="ai-msg ${m.role}">${this.formatText(m.text)}</div>`).join('');
-        }
-        
-        // Append unread advice
-        const adviceHistory = JSON.parse(localStorage.getItem(_aiAdviceKey()) || '[]');
-        if (adviceHistory.length > 0) {
-            adviceHistory.forEach(adv => {
-                body.innerHTML += `<div class="ai-msg bot" style="background:#fef3c7; color:#92400e; border:1px solid #fde68a;">${this.formatText(adv.text)}</div>`;
-            });
-            localStorage.removeItem(_aiAdviceKey()); // Clear after showing
-        }
-        
-        body.scrollTop = body.scrollHeight;
-    },
-
-    // Toggle Chat Window
-    toggleChat: function() {
-        const w = document.getElementById('ai-chat-window');
-        if (!w) return;
-        const isOpening = w.style.display !== 'flex';
-        w.style.display = isOpening ? 'flex' : 'none';
-        
-        if (isOpening) {
-            this.loadChat(this.currentChatId);
-            // Reset badge when opened
-            this.adviceCount = 0;
-            const badge = document.getElementById('ai-badge');
-            if (badge) badge.style.display = 'none';
-            
-            setTimeout(() => {
-                const inp = document.getElementById('ai-chat-input');
-                if (inp) inp.focus();
-            }, 100);
-        }
-    },
-
-    // Start New Chat
-    startNewChat: function(e) {
-        if (e) e.stopPropagation();
-        this.currentChatId = Date.now();
-        this.loadChat(this.currentChatId);
-        const list = document.getElementById('ai-chat-history-list');
-        if (list) list.classList.add('hidden');
-        const inp = document.getElementById('ai-chat-input');
-        if (inp) { inp.value = ''; inp.focus(); }
-    },
-
-    // Toggle History list
-    toggleHistory: function() {
-        const list = document.getElementById('ai-chat-history-list');
-        if (!list) return;
-        if (list.classList.contains('hidden')) {
-            if (this.chatHistory.length === 0) {
-                list.innerHTML = '<div style="padding:5px;color:#666;font-size:12px;">No previous chats.</div>';
-            } else {
-                list.innerHTML = this.chatHistory.map(c => `<div style="cursor:pointer; padding:5px; border-bottom:1px solid #ddd; font-size:13px;" onclick="OX_AI.loadChat(${c.id})">${c.title}</div>`).join('');
-            }
-            list.classList.remove('hidden');
-        } else {
-            list.classList.add('hidden');
-        }
-    },
-
-    // Send Message
-    sendMessage: async function() {
-        const inp = document.getElementById('ai-chat-input');
-        if(inp) { inp.style.height = 'auto'; inp.style.height = '36px'; }
-        const input = document.getElementById('ai-chat-input');
-        const text = input.value.trim();
-        if (!text) return;
-        input.value = '';
-
-        this.addMessage('user', text);
-
-        // Show typing indicator
-        const body = document.getElementById('ai-chat-body');
-        const typingId = 'typing-' + Date.now();
-        if (body) {
-            body.innerHTML += `<div class="ai-msg bot" id="${typingId}">...</div>`;
-            body.scrollTop = body.scrollHeight;
-        }
-
-        try {
-            const _ctx = await _buildAIContext();
-            const token = localStorage.getItem('ox_api_token');
-            const headers = { 'Content-Type': 'application/json' };
-            if (token) headers['Authorization'] = 'Bearer ' + token;
-
-            const res = await fetch(RENDER_URL + '/api/ai/chat', {
-                method: 'POST',
-                headers: headers,
-                credentials: 'include',
-                body: JSON.stringify({ message: text, context: _ctx })
-            });
-            const data = await res.json();
-            let reply = data.success ? data.reply : "I couldn't process that right now.";
-
-            if (reply.includes('[NAVIGATE:')) {
-                const match = reply.match(/\[NAVIGATE:([^\]]+)\]/);
-                if (match && match[1]) {
-                    const page = match[1].trim();
-                    reply = reply.replace(match[0], '').trim();
-                    setTimeout(() => {
-                        if (typeof switchView === 'function') switchView(page);
-                    }, 500);
-                }
-            }
-
-            const typingEl = document.getElementById(typingId);
-            if (typingEl) typingEl.remove();
-            this.addMessage('bot', reply);
-        } catch (e) {
-            const typingEl = document.getElementById(typingId);
-            if (typingEl) typingEl.remove();
-            this.addMessage('bot', 'Network error - could not reach the AI server.');
-        }
-    }
-};
-
-// Global bindings for HTML onclick
-window.toggleAIChat = () => OX_AI.toggleChat();
-window.startNewChat = (e) => OX_AI.startNewChat(e);
-window.toggleChatHistory = () => OX_AI.toggleHistory();
-window.sendAIMessage = () => OX_AI.sendMessage();
-
-// Boot AI
-document.addEventListener('DOMContentLoaded', () => OX_AI.init());
 </script>
 
-<!-- ============================================================ -->
-<!-- AI_CHAT_DRAG_V1 — draggable chat window + keyboard escape     -->
-<!-- ============================================================ -->
-<script>
-(function () {
-    'use strict';
-    if (window.__SHELL_AI_DRAG_V1) return;
-    window.__SHELL_AI_DRAG_V1 = true;
-
-    var POS_KEY = 'ox_shell_ai_win_pos_v1';
-
-    function init() {
-        var win = document.getElementById('ai-chat-window');
-        var hdr = document.getElementById('ai-chat-header');
-        if (!win || !hdr) return;
-
-        var dragging = false, moved = false;
-        var sx = 0, sy = 0, sl = 0, st = 0;
-
-        function pt(e) { return e.touches ? e.touches[0] : e; }
-
-        function down(e) {
-            if (e.target.closest('button')) return;
-            if (e.target.id === 'ai-chat-history-btn') return;
-            var p = pt(e); if (!p) return;
-            var r = win.getBoundingClientRect();
-            win.style.left = r.left + 'px';
-            win.style.top = r.top + 'px';
-            win.style.right = 'auto';
-            win.style.bottom = 'auto';
-            win.style.position = 'fixed';
-            sx = p.clientX; sy = p.clientY;
-            sl = r.left; st = r.top;
-            dragging = true; moved = false;
-            hdr.style.cursor = 'grabbing';
-            var handle = document.getElementById('ai-chat-drag-handle');
-            if (handle) handle.style.cursor = 'grabbing';
-        }
-
-        function move(e) {
-            if (!dragging) return;
-            var p = pt(e); if (!p) return;
-            var dx = p.clientX - sx, dy = p.clientY - sy;
-            if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
-            if (!moved) return;
-            var w = win.offsetWidth, h = win.offsetHeight;
-            var nl = Math.min(Math.max(8, sl + dx), window.innerWidth - w - 8);
-            var nt = Math.min(Math.max(8, st + dy), window.innerHeight - h - 8);
-            win.style.left = nl + 'px';
-            win.style.top = nt + 'px';
-            if (e.cancelable) e.preventDefault();
-        }
-
-        function up() {
-            if (!dragging) return;
-            dragging = false;
-            hdr.style.cursor = 'grab';
-            var handle = document.getElementById('ai-chat-drag-handle');
-            if (handle) handle.style.cursor = 'grab';
-            if (moved) {
-                try {
-                    // PHASE-C -- size persistence
-                    localStorage.setItem(POS_KEY, JSON.stringify({
-                        left: win.style.left, top: win.style.top,
-                        width: win.offsetWidth, height: win.offsetHeight
-                    }));
-                } catch (e) {}
-            }
-        }
-
-        hdr.addEventListener('mousedown', down);
-        hdr.addEventListener('touchstart', down, { passive: true });
-        document.addEventListener('mousemove', move, { passive: false });
-        document.addEventListener('touchmove', move, { passive: false });
-        document.addEventListener('mouseup', up);
-        document.addEventListener('touchend', up);
-
-        try {
-            var saved = JSON.parse(localStorage.getItem(POS_KEY) || 'null');
-            if (saved) {
-                if (saved.left && saved.top) {
-                    win.style.left = saved.left;
-                    win.style.top = saved.top;
-                    win.style.right = 'auto';
-                    win.style.bottom = 'auto';
-                    win.style.position = 'fixed';
-                }
-                // PHASE-C -- size persistence
-                if (saved.width) win.style.width = saved.width + 'px';
-                if (saved.height) win.style.height = saved.height + 'px';
-            }
-        } catch (e) {}
-        // PHASE-C -- also save whenever user resizes via browser handle
-        try {
-            if (window.ResizeObserver) {
-                var _lastSize = { w: win.offsetWidth, h: win.offsetHeight };
-                var _ro = new ResizeObserver(function () {
-                    var w = win.offsetWidth, h = win.offsetHeight;
-                    if (w === _lastSize.w && h === _lastSize.h) return;
-                    _lastSize.w = w; _lastSize.h = h;
-                    try {
-                        var saved2 = JSON.parse(localStorage.getItem(POS_KEY) || 'null') || {};
-                        saved2.width = w; saved2.height = h;
-                        localStorage.setItem(POS_KEY, JSON.stringify(saved2));
-                    } catch (e) {}
-                });
-                _ro.observe(win);
-            }
-        } catch (e) {}
-
-        var inp = document.getElementById('ai-chat-input');
-        if (inp && window.visualViewport) {
-            inp.addEventListener('focus', function () {
-                setTimeout(function () {
-                    var vv = window.visualViewport;
-                    var r = win.getBoundingClientRect();
-                    var overflowBottom = r.bottom - (vv.height - 12);
-                    if (overflowBottom > 0) {
-                        var newTop = Math.max(8, r.top - overflowBottom);
-                        win.style.top = newTop + 'px';
-                        win.style.left = r.left + 'px';
-                        win.style.right = 'auto';
-                        win.style.bottom = 'auto';
-                        win.style.position = 'fixed';
-                    }
-                }, 300);
-            });
-            inp.addEventListener('blur', function () {
-                setTimeout(function () {
-                    try {
-                        var saved = JSON.parse(localStorage.getItem(POS_KEY) || 'null');
-                        if (saved && saved.left && saved.top) { win.style.left = saved.left; win.style.top = saved.top; }
-                    } catch (e) {}
-                }, 100);
-            });
-        }
-    }
-
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
-    else setTimeout(init, 50);
-    setTimeout(init, 500);
-    setTimeout(init, 1500);
-})();
-</script>
 
 <!-- ============================================================ -->
 <!-- TRACKER_V3 — always-visible error tracker (fixed layout)     -->
@@ -3296,7 +2714,6 @@ document.addEventListener('DOMContentLoaded', () => OX_AI.init());
   }
 
   function init() {
-    makeDraggable(document.getElementById('ai-assistant-btn'), 'ox_shell_ai_btn_pos_v2');
     makeDraggable(document.getElementById('ox-tracker-btn'),   'ox_shell_tracker_btn_pos_v2');
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

@@ -1,46 +1,74 @@
 <!DOCTYPE html>
 <html lang="{{ settings.language if settings else 'en' }}"
-      data-theme="{{ settings.theme if settings else 'light' }}"
+      data-theme="{{ settings.theme if settings else 'auto' }}"
       data-font-size="{{ settings.font_size if settings else 'medium' }}"
-      data-font-family="{{ settings.font_family if settings else 'system' }}">
+      data-font-family="{{ settings.font_family if settings else 'system' }}"
+      data-font-weight="{{ settings.font_weight if settings and settings.font_weight else 'regular' }}"
+      data-low-stock="{{ (settings.low_stock_threshold if settings else 10) }}"
+      data-acc-label="{{ (app_settings.accessory_label if app_settings and app_settings.accessory_label else 'Accessories') }}"
+      data-scr-label="{{ (app_settings.screen_label if app_settings and app_settings.screen_label else 'Screens') }}"
+      data-i18n='{{ i18n_dict|tojson }}'>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>OX Smart POS</title>
+    <title>{% block title %}OX Smart POS{% endblock %}</title>
+
+    <!-- OX_THEME_PATCH_V1: instant-apply of saved look + auto theme -->
+    <script>
+    (function () {
+        try {
+            var r = document.documentElement;
+            var raw = localStorage.getItem('ox_app_settings');
+            if (raw) {
+                var s = JSON.parse(raw) || {};
+                if (/^(light|dark|system|auto)$/.test(s.theme || '')) r.setAttribute('data-theme', s.theme);
+                if (/^(regular|medium|bold)$/.test(s.font_weight || '')) r.setAttribute('data-font-weight', s.font_weight);
+                if (/^(small|medium|large|xlarge)$/.test(s.font_size || '')) r.setAttribute('data-font-size', s.font_size);
+                if (/^(system|humanist|serif|mono|rounded|inter|roboto|nunito|source|plex)$/.test(s.font_family || '')) r.setAttribute('data-font-family', s.font_family);
+            }
+        } catch (e) {}
+    })();
+    </script>
+    <script>
+    /* system = device light/dark. auto = phone clock (light 6am-6pm, dark at night). */
+    (function () {
+        var r = document.documentElement;
+        var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+        window.oxResolveTheme = function (p) {
+            if (p === 'system') return (mq && mq.matches) ? 'dark' : 'light';
+            if (p === 'auto') { var h = new Date().getHours(); return (h >= 6 && h < 18) ? 'light' : 'dark'; }
+            return p === 'dark' ? 'dark' : 'light';
+        };
+        var pref = r.getAttribute('data-theme') || 'auto';
+        r.setAttribute('data-theme-pref', pref);
+        r.setAttribute('data-theme', window.oxResolveTheme(pref));
+        function refresh() {
+            var p = r.getAttribute('data-theme-pref');
+            if ((p === 'auto' || p === 'system') && window.applyAppTheme &&
+                window.oxResolveTheme(p) !== r.getAttribute('data-theme')) window.applyAppTheme(p);
+        }
+        setInterval(refresh, 30000);
+        document.addEventListener('visibilitychange', refresh);
+        if (mq && mq.addEventListener) mq.addEventListener('change', refresh);
+    })();
+    </script>
+
 
     <script src="{{ url_for('static', filename='js/env.js') }}"></script>
 
-    <style>
-        :root {
-            --app-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-            --app-font-size: 15px;
-            --app-font-size-xs: 11px;
-            --app-font-size-sm: 13px;
-            --app-font-size-lg: 17px;
-        }
-        html[data-font-family="system"]   { --app-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
-        html[data-font-family="humanist"] { --app-font-family: Verdana, Tahoma, Geneva, sans-serif; }
-        html[data-font-family="serif"]    { --app-font-family: Georgia, "Times New Roman", Times, serif; }
-        html[data-font-family="mono"]     { --app-font-family: "Courier New", Consolas, Monaco, "Lucida Console", monospace; }
-        html[data-font-family="rounded"]  { --app-font-family: "Comic Sans MS", "Trebuchet MS", "Segoe UI", sans-serif; }
-        html[data-font-size="small"]  { --app-font-size: 13px; --app-font-size-xs: 10px; --app-font-size-sm: 11px; --app-font-size-lg: 15px; }
-        html[data-font-size="medium"] { --app-font-size: 15px; --app-font-size-xs: 11px; --app-font-size-sm: 13px; --app-font-size-lg: 17px; }
-        html[data-font-size="large"]  { --app-font-size: 17px; --app-font-size-xs: 12px; --app-font-size-sm: 14px; --app-font-size-lg: 19px; }
-        html[data-font-size="xlarge"] { --app-font-size: 19px; --app-font-size-xs: 13px; --app-font-size-sm: 16px; --app-font-size-lg: 22px; }
-        html[data-theme="dark"] { background: #0f172a; }
-    </style>
     <script>
         window.APP_SETTINGS = {
-            theme:             '{{ (settings.theme if settings else "light")|e }}',
+            theme:             '{{ (settings.theme if settings else "auto")|e }}',
             currencySymbol:    '{{ (settings.currency_symbol if settings else "₵")|e }}',
             currencyCode:      '{{ (settings.currency_code if settings else "GHS")|e }}',
             dateFormat:        '{{ (settings.date_format if settings else "DD/MM/YYYY")|e }}',
             language:          '{{ (settings.language if settings else "en")|e }}',
             fontSize:          '{{ (settings.font_size if settings else "medium")|e }}',
             fontFamily:        '{{ (settings.font_family if settings else "system")|e }}',
-            lowStockThreshold: {{ (settings.low_stock_threshold if settings else 10) }}
+            lowStockThreshold: parseInt(document.documentElement.getAttribute('data-low-stock'), 10) || 10
         };
-        window.OX_I18N = {{ i18n_dict|tojson }};
+        try { window.OX_I18N = JSON.parse(document.documentElement.getAttribute('data-i18n') || '{}'); }
+        catch (e) { window.OX_I18N = {}; }
         window.OX_LANG = '{{ current_language|e }}';
         window.t = function (key, params) {
             let s = (window.OX_I18N && window.OX_I18N[key]) || key;
@@ -50,14 +78,13 @@
             return s;
         };
         window.applyAppTheme = function (theme) {
-            document.documentElement.setAttribute('data-theme', theme);
-            if (theme === 'dark') {
-                document.body.classList.add('dark-theme');
-                document.body.classList.remove('light-theme');
-            } else {
-                document.body.classList.add('light-theme');
-                document.body.classList.remove('dark-theme');
-            }
+            theme = theme || 'auto';
+            document.documentElement.setAttribute('data-theme-pref', theme);
+            var eff = window.oxResolveTheme ? window.oxResolveTheme(theme) : (theme === 'dark' ? 'dark' : 'light');
+            document.documentElement.setAttribute('data-theme', eff);
+            if (!document.body) return;
+            document.body.classList.toggle('dark-theme', eff === 'dark');
+            document.body.classList.toggle('light-theme', eff !== 'dark');
         };
         window.applyAppTypography = function (size, family) {
             if (size)   document.documentElement.setAttribute('data-font-size', size);
@@ -65,12 +92,13 @@
         };
         window.applyAppTypography(window.APP_SETTINGS.fontSize, window.APP_SETTINGS.fontFamily);
         document.addEventListener('DOMContentLoaded', function () {
-            window.applyAppTheme(window.APP_SETTINGS.theme);
+            window.applyAppTheme(document.documentElement.getAttribute('data-theme-pref') || window.APP_SETTINGS.theme);
         });
     </script>
 
-    <link rel="manifest" href="/static/manifest.json">
-    <meta name="theme-color" content="#00CFCF">
+        <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Nunito+Sans:wght@400;500;600;700&family=Roboto:wght@400;500;600;700&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link rel="manifest" href="/static/manifest.json">
+    <meta name="theme-color" content="#0a1240">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
@@ -85,321 +113,12 @@
     <script src="{{ url_for('static', filename='js/data/local.js') }}"></script>
     <script src="{{ url_for('static', filename='js/data/provider.js') }}"></script>
 
-    <script>
-        if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('/sw.js?v=112')
-                .then(() => console.log('✅ Service Worker registered (v100)'))
-                .catch(err => console.log('❌ SW registration failed:', err));
-        }
-    </script>
-
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        html, body { height: 100%; }
-        body {
-            background: #f3f4f6;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-            overflow: hidden;
-            transition: background 0.2s ease, color 0.2s ease;
-        }
-        ::-webkit-scrollbar { width: 6px; }
-        ::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 8px; }
-        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
-
-        .nav-link { transition: all 0.2s ease; }
-        .nav-link:hover { background-color: #334155; }
-        .nav-link.active { background-color: #00CFCF; color: #0f172a; }
-        .dropdown-toggle { cursor: pointer; user-select: none; }
-        .dropdown-toggle i.fa-chevron-down { transition: transform 0.2s ease; }
-        .dropdown-toggle.open i.fa-chevron-down { transform: rotate(180deg); }
-        .dropdown-menu { max-height: 0; overflow: hidden; transition: max-height 0.3s ease; }
-        .dropdown-menu.open { max-height: 500px; }
-        .dropdown-menu a { padding-left: 2.5rem; }
-
-        .protected-badge { background-color: #ef4444; color: white; font-size: 0.6rem; padding: 1px 6px; border-radius: 10px; margin-left: 4px; }
-        .sysadmin-badge { background: linear-gradient(135deg, #f59e0b, #d97706); color: white; font-size: 0.55rem; padding: 1px 8px; border-radius: 10px; margin-left: 4px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; border: 1px solid #fbbf24; }
-
-        .app-container { display: flex; height: 100vh; height: 100dvh; width: 100vw; overflow: hidden; }
-        .sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 40; }
-        .sidebar-overlay.active { display: block; }
-        .sidebar {
-            position: fixed; top: 0; left: 0; width: 240px; height: 100vh; height: 100dvh;
-            z-index: 50; background: #1E293B;
-            box-shadow: 4px 0 15px rgba(0,0,0,0.2);
-            overflow-y: auto; flex-shrink: 0;
-            transition: transform 0.3s ease; transform: translateX(-100%);
-        }
-        .sidebar.open { transform: translateX(0); }
-
-        @media (min-width: 768px) {
-            .sidebar {
-                position: relative; transform: translateX(0) !important;
-                width: 224px; min-height: 100vh; height: 100%;
-                border-radius: 0 1.5rem 1.5rem 0; flex-shrink: 0;
-            }
-            .sidebar-overlay { display: none !important; }
-            .sidebar-close-btn { display: none !important; }
-            .app-container { flex-direction: row; }
-            .main-content-wrapper { flex: 1; }
-            .main-content { padding: 1.5rem; }
-        }
-        @media (max-width: 767px) {
-            .app-container { flex-direction: column; }
-            .sidebar { transform: translateX(-100%); width: 280px; }
-            .sidebar.open { transform: translateX(0); }
-            .sidebar-close-btn { display: block !important; }
-            .hamburger-btn { display: block !important; }
-            .main-content { padding: 0.75rem; }
-        }
-
-        .hamburger-btn { background: none; border: none; cursor: pointer; padding: 8px; color: #1E293B; font-size: 1.5rem; }
-        .hamburger-btn:hover { color: #00CFCF; }
-        .sidebar-close-btn { position: absolute; top: 12px; right: 12px; background: none; border: none; color: #94a3b8; font-size: 1.5rem; cursor: pointer; padding: 4px 8px; border-radius: 8px; display: none; z-index: 10; }
-        .sidebar-close-btn:hover { color: white; background: #334155; }
-
-        .topbar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #ffffff; border-bottom: 1px solid #e5e7eb; position: sticky; top: 0; z-index: 30; flex-shrink: 0; box-shadow: 0 1px 2px rgba(0,0,0,0.03); transition: background 0.2s ease, border-color 0.2s ease; }
-        .topbar-brand { flex: 1; min-width: 0; }
-        .topbar-brand h1 { font-size: 1.05rem; font-weight: 700; color: #4f46e5; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .topbar-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-        @media (min-width: 768px) { .topbar { padding: 8px 20px; } .hamburger-btn { display: none !important; } }
-
-        .notif-wrapper { position: relative; }
-        .notif-bell { position: relative; background: #f1f5f9; border: 0; width: 40px; height: 40px; border-radius: 10px; cursor: pointer; color: #475569; font-size: 17px; transition: background 0.15s, color 0.15s; display: flex; align-items: center; justify-content: center; }
-        .notif-bell:hover { background: #e2e8f0; color: #0f172a; }
-        .notif-bell.active { background: #e0f2fe; color: #0369a1; }
-        .notif-bell.ring { animation: bell-ring 0.7s ease-in-out; }
-        @keyframes bell-ring { 0%, 100% { transform: rotate(0); } 15%, 45% { transform: rotate(-14deg); } 30%, 60% { transform: rotate(14deg); } 75% { transform: rotate(-6deg); } }
-        .notif-badge { position: absolute; top: -4px; right: -4px; background: #ef4444; color: white; font-size: 10px; font-weight: 700; min-width: 18px; height: 18px; border-radius: 9px; display: none; align-items: center; justify-content: center; padding: 0 4px; border: 2px solid #ffffff; line-height: 1; }
-
-        .notif-dropdown { position: absolute; top: calc(100% + 8px); right: 0; width: 400px; max-width: calc(100vw - 24px); background: white; border-radius: 14px; box-shadow: 0 12px 40px rgba(15, 23, 42, 0.15), 0 2px 8px rgba(15, 23, 42, 0.06); border: 1px solid #e5e7eb; opacity: 0; visibility: hidden; transform: translateY(-8px); transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s; z-index: 100; overflow: hidden; display: flex; flex-direction: column; max-height: min(85vh, 680px); will-change: transform, opacity; overscroll-behavior: contain; }
-        .notif-dropdown.open { opacity: 1; visibility: visible; transform: translateY(0); }
-        .notif-header { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid #f1f5f9; background: #ffffff; flex-shrink: 0; }
-        .notif-header-title { font-weight: 700; font-size: 0.9rem; color: #0f172a; display: flex; align-items: center; gap: 8px; }
-        .notif-header-title .count { background: #e0f2fe; color: #0369a1; font-size: 0.7rem; padding: 1px 7px; border-radius: 8px; font-weight: 600; }
-        .notif-clear { background: none; border: 0; color: #64748b; font-size: 0.75rem; cursor: pointer; padding: 4px 8px; border-radius: 6px; transition: background 0.15s, color 0.15s; font-weight: 500; }
-        .notif-clear:hover { background: #f1f5f9; color: #0f172a; }
-        .notif-list { flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; min-height: 0; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-        .notif-empty { padding: 48px 24px; text-align: center; color: #94a3b8; font-size: 0.85rem; display: flex; flex-direction: column; align-items: center; gap: 10px; }
-        .notif-empty i { font-size: 2.4rem; color: #cbd5e1; }
-        .notif-item { display: flex; gap: 12px; padding: 12px 40px 12px 14px; border-bottom: 1px solid #f8fafc; position: relative; transition: background 0.15s; }
-        .notif-item:hover { background: #f8fafc; }
-        .notif-item:last-child { border-bottom: 0; }
-        .notif-item.unread { background: #f0f9ff; }
-        .notif-item.unread:hover { background: #e0f2fe; }
-        .notif-item.unread::before { content: ''; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; background: #00CFCF; border-radius: 0 3px 3px 0; }
-        .notif-item.persistent::after { content: '*'; position: absolute; top: 6px; right: 34px; color: #f59e0b; font-weight: 900; font-size: 20px; line-height: 1; pointer-events: none; text-shadow: 0 0 4px rgba(245, 158, 11, 0.55); }
-        .notif-icon { flex-shrink: 0; width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; background: #f1f5f9; line-height: 1; }
-        .notif-item.notif-success  .notif-icon { background: #dcfce7; }
-        .notif-item.notif-warning  .notif-icon { background: #fef3c7; }
-        .notif-item.notif-error    .notif-icon { background: #fee2e2; }
-        .notif-item.notif-progress .notif-icon { background: #dbeafe; }
-        .notif-item.notif-progress .notif-icon i { animation: spin-icon 1.1s linear infinite; }
-        @keyframes spin-icon { to { transform: rotate(360deg); } }
-        .notif-body { flex: 1; min-width: 0; }
-        .notif-title { font-size: 0.85rem; font-weight: 600; color: #0f172a; margin-bottom: 2px; line-height: 1.3; }
-        .notif-msg { font-size: 0.8rem; color: #475569; line-height: 1.4; word-wrap: break-word; }
-        .notif-time { font-size: 0.68rem; color: #94a3b8; margin-top: 5px; }
-        .notif-progress { margin-top: 8px; height: 4px; background: #e2e8f0; border-radius: 2px; overflow: hidden; }
-        .notif-progress-fill { height: 100%; background: linear-gradient(90deg, #00CFCF, #0ea5e9); border-radius: 2px; transition: width 0.5s ease; width: 0; }
-        .notif-close { position: absolute; top: 8px; right: 8px; background: none; border: 0; color: #cbd5e1; font-size: 18px; cursor: pointer; line-height: 1; padding: 2px 6px; border-radius: 4px; opacity: 0; transition: background 0.15s, color 0.15s, opacity 0.15s; font-family: Arial, sans-serif; }
-        .notif-item:hover .notif-close, .notif-item.persistent .notif-close { opacity: 1; }
-        @media (hover: none) { .notif-close { opacity: 1; } }
-        .notif-close:hover { background: #f1f5f9; color: #475569; }
-        @media (min-width: 641px) { .notif-dropdown { max-height: min(85vh, 680px, calc(100vh - 80px)); } }
-        @media (max-width: 640px) { .notif-dropdown { position: fixed; top: 62px; left: 8px; right: 8px; width: auto; max-width: none; min-height: 140px; max-height: calc(100dvh - 78px - env(safe-area-inset-bottom, 0px)); transform: translateY(-4px); } .notif-dropdown.open { transform: translateY(0); } }
-        @supports not (height: 100dvh) { @media (max-width: 640px) { .notif-dropdown { max-height: calc(100vh - 78px - env(safe-area-inset-bottom, 0px)); } } }
-        @media (max-height: 500px) { .notif-dropdown { position: fixed; top: 56px; left: 12px; right: 12px; width: auto; max-width: none; min-height: 0; max-height: calc(100dvh - 64px - env(safe-area-inset-bottom, 0px)); } }
-        @supports not (height: 100dvh) { @media (max-height: 500px) { .notif-dropdown { max-height: calc(100vh - 64px - env(safe-area-inset-bottom, 0px)); } } }
-
-        .user-chip { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: #f1f5f9; border-radius: 10px; font-size: 0.8rem; color: #334155; font-weight: 500; white-space: nowrap; text-decoration: none; cursor: default; }
-        /* .user-chip:hover — disabled in Phase 4 (chip is now plain text) */
-        /* .user-chip:active — disabled in Phase 4 */
-        .user-chip i { color: #00CFCF; font-size: 1.1rem; }
-        @media (max-width: 480px) { .user-chip span { display: none; } .user-chip { padding: 6px 8px; } }
-
-        /* ===== CORRECTED LAYOUT WRAPPERS ===== */
-        .main-content-wrapper {
-            flex: 1; display: flex; flex-direction: column;
-            height: 100vh; height: 100dvh; width: 100%; min-width: 0; overflow: hidden;
-        }
-        .main-content {
-            flex: 1; padding: 1rem;
-            overflow-y: auto; overflow-x: hidden;
-            min-height: 0; width: 100%;
-        }
-
-        footer {
-            background: #1E293B; color: #9ca3af;
-            text-align: center; padding: 4px 8px;
-            font-size: 0.55rem; flex-shrink: 0;
-            border-top: 1px solid #334155;
-            line-height: 1.4; font-weight: 500; z-index: 5;
-        }
-        footer a { color: #6b8cae; text-decoration: underline; font-weight: 600; }
-        footer a:hover { color: #ffffff; }
-
-        .settings-link { border-left: 3px solid transparent; transition: all 0.3s ease; }
-        .settings-link:hover { border-left-color: #f59e0b; }
-        .settings-link i { color: #f59e0b; }
-        .settings-link .settings-badge { background: linear-gradient(135deg, #f59e0b, #d97706); color: white; font-size: 0.5rem; padding: 1px 6px; border-radius: 8px; margin-left: auto; font-weight: 700; text-transform: uppercase; }
-
-        #installPasswordModal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 1000; align-items: center; justify-content: center; padding: 16px; }
-        #installPasswordModal.active { display: flex; }
-        .install-modal-box { background: white; border-radius: 1rem; padding: 2rem; max-width: 400px; width: 100%; box-shadow: 0 20px 60px rgba(0,0,0,0.3); }
-        .install-modal-box input { width: 100%; padding: 0.75rem; border: 1px solid #ccc; border-radius: 0.5rem; margin: 1rem 0; }
-        .install-modal-box .btn-row { display: flex; gap: 1rem; justify-content: flex-end; }
-        .install-modal-box .btn-row button { padding: 0.5rem 1.5rem; border: none; border-radius: 0.5rem; cursor: pointer; font-weight: 600; }
-        .install-modal-box .btn-row .cancel-btn { background: #e5e7eb; color: #1f2937; }
-        .install-modal-box .btn-row .confirm-btn { background: #00CFCF; color: white; }
-        .install-modal-box .error-msg { color: #ef4444; font-size: 0.875rem; margin-top: -0.5rem; display: none; }
-        .install-modal-box .error-msg.show { display: block; }
-
-        #pinLockScreen { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 2000; align-items: center; justify-content: center; flex-direction: column; color: white; }
-        #pinLockScreen.active { display: flex; }
-        .pin-lock-box { background: white; border-radius: 1.5rem; padding: 2rem 1.5rem; max-width: 360px; width: 90%; text-align: center; color: #1f2937; box-shadow: 0 30px 80px rgba(0,0,0,0.5); }
-        .pin-lock-box h2 { font-size: 1.5rem; font-weight: 700; margin-bottom: 0.5rem; color: #00CFCF; }
-        .pin-lock-box p { color: #6b7280; font-size: 0.9rem; margin-bottom: 1.5rem; }
-        .pin-dots { display: flex; gap: 0.75rem; justify-content: center; margin: 1.5rem 0; }
-        .pin-dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #d1d5db; background: white; transition: all 0.2s; }
-        .pin-dot.filled { background: #00CFCF; border-color: #00CFCF; }
-        .pin-error { color: #ef4444; font-size: 0.875rem; min-height: 1.5rem; margin-bottom: 0.5rem; }
-        .pin-keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-top: 1rem; }
-        .pin-key { padding: 1rem; background: #f3f4f6; border: none; border-radius: 0.75rem; font-size: 1.5rem; font-weight: 600; cursor: pointer; transition: background 0.15s; color: #1f2937; }
-        .pin-key:hover  { background: #e5e7eb; }
-        .pin-key:active { background: #d1d5db; }
-        .pin-key.clear  { background: #fef2f2; color: #ef4444; }
-        .pin-key.clear:hover { background: #fee2e2; }
-        .pin-key.empty  { background: transparent; pointer-events: none; }
-
-        /* DARK THEME */
-        body.dark-theme { background: #0f172a !important; color: #e2e8f0 !important; }
-        body.dark-theme .topbar { background: #1e293b !important; border-color: #334155 !important; }
-        body.dark-theme .topbar-brand h1 { color: #a5b4fc !important; }
-        body.dark-theme .hamburger-btn   { color: #e2e8f0 !important; }
-        body.dark-theme .notif-bell { background: #334155 !important; color: #cbd5e1 !important; }
-        body.dark-theme .notif-bell:hover  { background: #475569 !important; color: #f8fafc !important; }
-        body.dark-theme .notif-bell.active { background: #0c4a6e !important; color: #bae6fd !important; }
-        body.dark-theme .notif-dropdown { background: #1e293b !important; border-color: #334155 !important; }
-        body.dark-theme .notif-header { background: #1e293b !important; border-color: #334155 !important; }
-        body.dark-theme .notif-header-title { color: #e2e8f0 !important; }
-        body.dark-theme .notif-header-title .count { background: #0c4a6e !important; color: #bae6fd !important; }
-        body.dark-theme .notif-clear { color: #94a3b8 !important; }
-        body.dark-theme .notif-clear:hover { background: #334155 !important; color: #e2e8f0 !important; }
-        body.dark-theme .notif-item        { border-color: #1e293b !important; }
-        body.dark-theme .notif-item:hover  { background: #0f172a !important; }
-        body.dark-theme .notif-item.unread { background: #0c2340 !important; }
-        body.dark-theme .notif-title       { color: #e2e8f0 !important; }
-        body.dark-theme .notif-msg         { color: #94a3b8 !important; }
-        body.dark-theme .notif-time        { color: #64748b !important; }
-        body.dark-theme .notif-icon        { background: #334155 !important; }
-        body.dark-theme .notif-progress    { background: #334155 !important; }
-        body.dark-theme .notif-close       { color: #64748b !important; }
-        body.dark-theme .notif-close:hover { background: #334155 !important; color: #e2e8f0 !important; }
-        body.dark-theme .notif-empty       { color: #64748b !important; }
-        body.dark-theme .notif-empty i     { color: #475569 !important; }
-        body.dark-theme .notif-item.persistent::after { color: #fbbf24 !important; }
-        body.dark-theme .user-chip { background: #334155 !important; color: #cbd5e1 !important; }
-        body.dark-theme .user-chip:hover { background: #475569 !important; color: #f8fafc !important; }
-        body.dark-theme .user-chip i { color: #67e8f9 !important; }
-        body.dark-theme .main-content { background: #0f172a !important; }
-        body.dark-theme .mobile-header, body.dark-theme footer { background: #0b1220 !important; }
-        body.dark-theme .bg-white, body.dark-theme .bg-gray-50, body.dark-theme .bg-gray-100 { background-color: #1e293b !important; color: #e2e8f0 !important; }
-
-        /* ===== PHASE3 DARK MODE — text readability fixes ===== */
-
-        /* Tables */
-        body.dark-theme table { color: #e2e8f0 !important; }
-        body.dark-theme thead { background: #1e293b !important; }
-        body.dark-theme th { color: #cbd5e1 !important; border-color: #334155 !important; background: #1e293b !important; }
-        body.dark-theme td { color: #e2e8f0 !important; border-color: #334155 !important; }
-        body.dark-theme tbody tr { background: transparent !important; }
-        body.dark-theme tbody tr:nth-child(even) { background: #162032 !important; }
-        body.dark-theme tbody tr:hover { background: #1e293b !important; }
-
-        /* Forms */
-        body.dark-theme input:not([type="checkbox"]):not([type="radio"]),
-        body.dark-theme textarea,
-        body.dark-theme select {
-            background: #0f172a !important;
-            color: #e2e8f0 !important;
-            border-color: #334155 !important;
-        }
-        body.dark-theme input::placeholder,
-        body.dark-theme textarea::placeholder { color: #64748b !important; }
-        body.dark-theme label { color: #cbd5e1 !important; }
-
-        /* Cards & content areas */
-        body.dark-theme .card { background: #1e293b !important; color: #e2e8f0 !important; border-color: #334155 !important; }
-        body.dark-theme .card-header { background: #0f172a !important; border-color: #334155 !important; color: #f1f5f9 !important; }
-        body.dark-theme .card-body { color: #e2e8f0 !important; }
-
-        /* Headings */
-        body.dark-theme h1, body.dark-theme h2, body.dark-theme h3,
-        body.dark-theme h4, body.dark-theme h5, body.dark-theme h6 { color: #f1f5f9 !important; }
-
-        /* Tailwind gray text overrides */
-        body.dark-theme .text-gray-500,
-        body.dark-theme .text-gray-600,
-        body.dark-theme .text-gray-700,
-        body.dark-theme .text-gray-800 { color: #94a3b8 !important; }
-        body.dark-theme .text-gray-900,
-        body.dark-theme .text-black { color: #e2e8f0 !important; }
-
-        /* Batch lists */
-        body.dark-theme .batch-item,
-        body.dark-theme .batch-row,
-        body.dark-theme .batch-card { background: #1e293b !important; color: #e2e8f0 !important; border-color: #334155 !important; }
-        body.dark-theme .batch-badge { background: #334155 !important; color: #cbd5e1 !important; }
-
-        /* Modals & dropdowns */
-        body.dark-theme .modal,
-        body.dark-theme .modal-content,
-        body.dark-theme .dropdown-menu { background: #1e293b !important; color: #e2e8f0 !important; border-color: #334155 !important; }
-        body.dark-theme .modal-header,
-        body.dark-theme .modal-footer { border-color: #334155 !important; }
-
-        /* Sidebar labels */
-        body.dark-theme .sidebar, body.dark-theme .nav-section-label { color: #cbd5e1 !important; }
-        body.dark-theme .nav-item { color: #cbd5e1 !important; }
-        body.dark-theme .nav-item:hover { color: #f1f5f9 !important; background: #1e293b !important; }
-
-        /* Toast text */
-        body.dark-theme .toast, body.dark-theme .toast-msg { color: #e2e8f0 !important; }
-        body.dark-theme .text-gray-800, body.dark-theme .text-gray-700 { color: #e2e8f0 !important; }
-        body.dark-theme .text-gray-600, body.dark-theme .text-gray-500 { color: #94a3b8 !important; }
-        body.dark-theme .text-gray-400 { color: #64748b !important; }
-        body.dark-theme .text-indigo-600, body.dark-theme .text-indigo-700 { color: #a5b4fc !important; }
-        body.dark-theme .text-amber-600, body.dark-theme .text-amber-500 { color: #fcd34d !important; }
-        body.dark-theme .border, body.dark-theme .border-gray-100, body.dark-theme .border-gray-200, body.dark-theme .border-gray-300 { border-color: #334155 !important; }
-        body.dark-theme input, body.dark-theme select, body.dark-theme textarea { background-color: #1e293b !important; color: #e2e8f0 !important; border-color: #334155 !important; }
-        body.dark-theme input::placeholder { color: #64748b !important; }
-        body.dark-theme table, body.dark-theme th, body.dark-theme td { color: #e2e8f0 !important; border-color: #334155 !important; }
-        body.dark-theme .shadow, body.dark-theme .shadow-sm, body.dark-theme .shadow-md, body.dark-theme .shadow-lg, body.dark-theme .shadow-xl { box-shadow: 0 2px 12px rgba(0,0,0,0.55) !important; }
-        body.dark-theme .sidebar { background: #0b1220 !important; }
-
-        body.dark-theme .text-gray-900, body.dark-theme .text-black { color: #f8fafc !important; }
-        body.dark-theme .bg-white { background-color: #1e293b !important; color: #e2e8f0 !important; }
-        body.dark-theme table th { background-color: #0f172a !important; color: #94a3b8 !important; }
-        body.dark-theme .batch-group-header { background-color: #1e293b !important; border-color: #334155 !important; }
-        body.dark-theme .batch-group-body { background-color: #0f172a !important; }
-        body.dark-theme input[type="text"] { color: #e2e8f0 !important; }
-
-
-        html, body { font-family: var(--app-font-family) !important; }
-        body { font-size: var(--app-font-size) !important; }
-        .text-xs   { font-size: var(--app-font-size-xs) !important; }
-        .text-sm   { font-size: var(--app-font-size-sm) !important; }
-        .text-base { font-size: var(--app-font-size)    !important; }
-        .text-lg   { font-size: var(--app-font-size-lg) !important; }
-        .text-xl   { font-size: calc(var(--app-font-size) * 1.33) !important; }
-        .text-2xl  { font-size: calc(var(--app-font-size) * 1.60) !important; }
-        .text-3xl  { font-size: calc(var(--app-font-size) * 2.00) !important; }
-    </style>
+    <!-- Service worker registration now lives in the PWA UPDATE SYSTEM script near the end of <body>. -->
 
 <script>
 window.CAT_LABELS = (function() {
-  var al = {{ (app_settings.accessory_label if app_settings and app_settings.accessory_label else 'Accessories')|tojson }};
-  var sl = {{ (app_settings.screen_label    if app_settings and app_settings.screen_label    else 'Screens')|tojson }};
+  var al = document.documentElement.getAttribute('data-acc-label') || 'Accessories';
+  var sl = document.documentElement.getAttribute('data-scr-label') || 'Screens';
   function sing(w) {
     if (/ies$/i.test(w)) return w.replace(/ies$/i, 'y');
     if (/s$/i.test(w) && !/ss$/i.test(w)) return w.slice(0, -1);
@@ -409,21 +128,24 @@ window.CAT_LABELS = (function() {
 })();
 </script>
 
-<style>
-body { opacity: 0; transition: opacity 0.15s ease-out; }
-body.app-loaded { opacity: 1; }
-</style>
 <script>
 window.addEventListener('load', function() { document.body.classList.add('app-loaded'); });
 </script>
 </head>
 <body>
+<!-- OX_BODY_THEME_PATCH_V1 -->
+<script>
+(function () {
+    try {
+        document.body.classList.add(document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark-theme' : 'light-theme');
+    } catch (e) {}
+})();
+</script>
 
-<div id="global-boot-loader" style="position:fixed; inset:0; background:#f3f4f6; z-index:99999999; display:flex; flex-direction:column; align-items:center; justify-content:center;">
-    <div style="width:56px; height:56px; border:4px solid #cbd5e1; border-top-color:#00CFCF; border-radius:50%; animation:spin 0.8s linear infinite; margin-bottom:20px;"></div>
-    <div style="font-weight:700; color:#1f2937; font-size:1.1rem;">Loading System...</div>
+<div id="global-boot-loader">
+    <div class="bl-spin"></div>
+    <div class="bl-text">Loading System...</div>
 </div>
-<style>@keyframes spin { to { transform: rotate(360deg); } }</style>
 <script>
     window.addEventListener('load', function() {
         setTimeout(function() {
@@ -433,6 +155,17 @@ window.addEventListener('load', function() { document.body.classList.add('app-lo
     });
 </script>
 
+
+<!-- PWA UPDATE BANNER -->
+<div id="pwa-update-banner" role="alert" aria-live="polite">
+    <span class="pwa-ub-icon">✨</span>
+    <div class="pwa-ub-text">
+        <p class="pwa-ub-title">Update available</p>
+        <p class="pwa-ub-sub">A new version of OX Smart POS is ready to install.</p>
+    </div>
+    <a href="/update" class="pwa-ub-cta">Update now</a>
+    <button type="button" class="pwa-ub-close" onclick="pwaDismissBanner()" aria-label="Dismiss">&times;</button>
+</div>
 
 <!-- PIN LOCK -->
 <div id="pinLockScreen">
@@ -468,57 +201,43 @@ window.addEventListener('load', function() { document.body.classList.add('app-lo
 
     <div id="sidebarOverlay" class="sidebar-overlay" onclick="closeSidebar()"></div>
 
+    <!-- ===================== SIDEBAR ===================== -->
     <div id="sidebar" class="sidebar">
         <button onclick="closeSidebar()" class="sidebar-close-btn" aria-label="Close sidebar">
             <i class="fas fa-times"></i>
         </button>
 
-        <div class="px-4 py-5 sidebar-content">
-            <h2 class="text-xl font-bold text-white">🧾 TOMFRIMP MOBICOM</h2>
-            <p class="text-xs text-gray-400 mt-1">OX SMART INVENTORY & POS SYSTEM</p>
+        <div class="sidebar-brand sidebar-content">
+            <div class="brand-logo"><span class="brand-ox">OX</span><i class="fas fa-shopping-cart"></i></div>
+            <div class="brand-name">Smart POS</div>
+            <div class="brand-tag">Sell • Manage • Grow</div>
+            <div class="brand-biz">TOMFRIMP MOBICOM</div>
         </div>
 
-        {% if current_user %}
-        <div class="mx-3 mb-4 p-2 bg-[#273449] rounded-xl">
-            <div class="flex items-center gap-2 text-white text-sm">
-                <i class="fas fa-user-circle text-lg"></i>
-                <span class="font-semibold truncate">{{ current_user.username }}</span>
-                {% if current_user.username.lower() == 'oxbee' %}
-                <span class="sysadmin-badge">⭐ Sys Admin</span>
-                {% endif %}
-                {% if current_user.username.lower() != 'oxbee' and current_user.role == 'admin' %}
-                <span class="protected-badge">Admin</span>
-                {% endif %}
-            </div>
-            <div class="text-xs text-[#00CFCF] mt-1">Role: {{ current_user.role }}</div>
-        </div>
-        {% endif %}
-
-        <nav class="flex-1 px-2 space-y-1 overflow-y-auto pb-4">
+        <nav class="sidebar-nav">
             {% if current_user and current_user.role == 'admin' %}
-            <a href="/" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-gray-300 hover:bg-[#334155] transition text-sm">
-                <i class="fas fa-tachometer-alt w-5"></i> {{ t('nav.dashboard') }}
+            <a href="/" class="nav-link">
+                <i class="fas fa-home"></i> {{ t('nav.dashboard') }}
             </a>
             {% endif %}
-            <a href="/sales" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-gray-300 hover:bg-[#334155] transition text-sm">
-                <i class="fas fa-cash-register w-5"></i> {{ t('nav.sales_acc') }}
+            <a href="/sales" class="nav-link">
+                <i class="fas fa-cash-register"></i> {{ t('nav.sales_acc') }}
             </a>
-            <a href="/products" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-gray-300 hover:bg-[#334155] transition text-sm">
-                <i class="fas fa-boxes w-5"></i> {{ t('nav.products_acc') }}
+            <a href="/products" class="nav-link">
+                <i class="fas fa-boxes"></i> {{ t('nav.products_acc') }}
             </a>
-            <a href="/today-sales" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-gray-300 hover:bg-[#334155] transition text-sm">
-                <i class="fas fa-chart-line w-5"></i> {{ t('nav.today_acc') }}
+            <a href="/today-sales" class="nav-link">
+                <i class="fas fa-chart-line"></i> {{ t('nav.today_acc') }}
             </a>
             {% if current_user and current_user.role == 'admin' %}
-            <a href="/analytics" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-gray-300 hover:bg-[#334155] transition text-sm">
-                <i class="fas fa-chart-pie w-5"></i> {{ t('nav.analytics') }}
+            <a href="/analytics" class="nav-link">
+                <i class="fas fa-chart-pie"></i> {{ t('nav.analytics') }}
             </a>
-            <a href="/preview-data" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-gray-300 hover:bg-[#334155] transition text-sm">
-                <i class="fas fa-table w-4 text-center"></i>
-                <span>Excel Preview</span>
+            <a href="/preview-data" class="nav-link">
+                <i class="fas fa-table"></i> <span>Excel Preview</span>
             </a>
-            <a href="/archive" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-gray-300 hover:bg-[#334155] transition text-sm">
-                <i class="fas fa-archive w-5"></i> {{ t('nav.archive') }}
+            <a href="/archive" class="nav-link">
+                <i class="fas fa-archive"></i> {{ t('nav.archive') }}
             </a>
             {% endif %}
 
@@ -526,129 +245,135 @@ window.addEventListener('load', function() { document.body.classList.add('app-lo
             {% set _scr_label = (app_settings.screen_label if app_settings and app_settings.screen_label else t('nav.screens')) %}
             {% if _show_screen %}
             <div class="mt-2">
-                <div class="dropdown-toggle flex items-center justify-between px-3 py-2 rounded-lg text-gray-300 hover:bg-[#334155] transition text-sm" onclick="toggleDropdown(this)">
-                    <span class="flex items-center gap-3">
-                        <i class="fas fa-mobile-alt w-5"></i> {{ _scr_label }}
+                <div class="dropdown-toggle" onclick="toggleDropdown(this)">
+                    <span class="dd-label">
+                        <i class="fas fa-mobile-alt"></i> {{ _scr_label }}
                     </span>
-                    <i class="fas fa-chevron-down text-xs"></i>
+                    <i class="fas fa-chevron-down"></i>
                 </div>
-                <div class="dropdown-menu space-y-1 pl-2">
-                    <a href="/sales/screens" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-gray-300 hover:bg-[#334155] transition text-sm">
-                        <i class="fas fa-cash-register w-5"></i> {{ t('nav.sales_scr') }}
+                <div class="dropdown-menu">
+                    <a href="/sales/screens" class="nav-link">
+                        <i class="fas fa-cash-register"></i> {{ t('nav.sales_scr') }}
                     </a>
-                    <a href="/products/screens" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-gray-300 hover:bg-[#334155] transition text-sm">
-                        <i class="fas fa-boxes w-5"></i> {{ t('nav.products_scr') }}
+                    <a href="/products/screens" class="nav-link">
+                        <i class="fas fa-boxes"></i> {{ t('nav.products_scr') }}
                     </a>
-                    <a href="/today-sales/screens" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-gray-300 hover:bg-[#334155] transition text-sm">
-                        <i class="fas fa-chart-line w-5"></i> {{ t('nav.today_scr') }}
+                    <a href="/today-sales/screens" class="nav-link">
+                        <i class="fas fa-chart-line"></i> {{ t('nav.today_scr') }}
                     </a>
                 </div>
             </div>
             {% endif %}
 
             {% if current_user and current_user.role == 'admin' %}
-            <div class="border-t border-gray-700 my-2"></div>
-            <div class="text-xs text-gray-500 uppercase px-3 py-1">Admin</div>
+            <div class="nav-divider"></div>
+            <div class="nav-section-label">Admin</div>
             {% endif %}
 
             {% if current_user %}
-            <a href="/claims" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-gray-300 hover:bg-[#334155] transition text-sm">
-                <i class="fas fa-clipboard-list w-5"></i> {{ t('nav.claims') }}
-                <span class="text-xs text-yellow-400 ml-auto">⚠️</span>
+            <a href="/claims" class="nav-link">
+                <i class="fas fa-clipboard-list"></i> {{ t('nav.claims') }}
+                <span class="nav-emoji">⚠️</span>
             </a>
             {% endif %}
 
             {% if current_user and current_user.role == 'admin' %}
-            <a href="/logs" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-gray-300 hover:bg-[#334155] transition text-sm">
-                <i class="fas fa-history w-5"></i> {{ t('nav.logs') }}
-                <span class="text-xs text-blue-400 ml-auto">📋</span>
+            <a href="/logs" class="nav-link">
+                <i class="fas fa-history"></i> {{ t('nav.logs') }}
+                <span class="nav-emoji">📋</span>
             </a>
-            <a href="/purchases" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-gray-300 hover:bg-[#334155] transition text-sm">
-                <i class="fas fa-shopping-cart w-5"></i> {{ t('nav.purchases_acc') }}
+            <a href="/purchases" class="nav-link">
+                <i class="fas fa-shopping-cart"></i> {{ t('nav.purchases_acc') }}
             </a>
-            <a href="/purchases/screens" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-gray-300 hover:bg-[#334155] transition text-sm">
-                <i class="fas fa-shopping-cart w-5"></i> {{ t('nav.purchases_scr') }}
+            <a href="/purchases/screens" class="nav-link">
+                <i class="fas fa-shopping-cart"></i> {{ t('nav.purchases_scr') }}
             </a>
-            <a href="/inventory/import" target="_blank" onclick="if(window.oxShowOpening) window.oxShowOpening();" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-gray-300 hover:bg-[#334155] transition text-sm">
-                <i class="fas fa-file-import w-5"></i> {{ t('nav.import') }}
+            <a href="/inventory/import" target="_blank" onclick="if(window.oxShowOpening) window.oxShowOpening();" class="nav-link">
+                <i class="fas fa-file-import"></i> {{ t('nav.import') }}
             </a>
-            <a href="/admin/users" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-gray-300 hover:bg-[#334155] transition text-sm">
-                <i class="fas fa-users-cog w-5"></i> {{ t('nav.users') }}
-            </a>
-            {% endif %}
-
-            {% if current_user %}
-            <div class="border-t border-gray-700 my-2"></div>
-            <a href="/settings" onclick="if(window.oxShowOpening) window.oxShowOpening();" class="nav-link settings-link flex items-center gap-3 px-3 py-2 rounded-lg text-gray-300 hover:bg-[#334155] transition text-sm">
-                <i class="fas fa-cog w-5"></i> {{ t('nav.settings') }}
-            </a>
-            <a href="/offline/?autologin=1" class="nav-link settings-link flex items-center gap-3 px-3 py-2 rounded-lg text-gray-300 hover:bg-[#334155] transition text-sm">
-                <i class="fas fa-mobile-alt w-5"></i> {{ t('nav.offline') }}
+            <a href="/admin/users" class="nav-link">
+                <i class="fas fa-users-cog"></i> {{ t('nav.users') }}
             </a>
             {% endif %}
 
             {% if current_user %}
-            <div class="mt-4 flex flex-col gap-2 px-3 py-1">
-                <div class="flex items-center gap-2">
-                    <span id="pending-badge" class="text-xs text-yellow-300 bg-gray-700 px-2 py-0.5 rounded-full" style="display:none;"></span>
-                </div>
-                <button id="installAppBtn" class="text-xs bg-green-600 hover:bg-green-700 text-white px-3 py-1 rounded-md transition hidden">
-                    <i class="fas fa-download mr-1"></i> {{ t('nav.install_app') }}
-                </button>
-                <button onclick="clearOfflineData()" class="text-xs bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded-md transition">
-                    <i class="fas fa-trash mr-1"></i> {{ t('nav.clear_offline') }}
-                </button>
-            </div>
-
-            <div class="pt-4 pb-2">
-                <button onclick="openCalculator(event)" class="w-full bg-gray-200 hover:bg-gray-300 text-gray-800 font-semibold py-2 rounded-lg transition flex items-center justify-center gap-2 text-sm mb-2">🧮 Calculator</button>
-                <button onclick="logout()" class="w-full bg-amber-500 hover:bg-amber-600 text-black font-semibold py-2 rounded-lg transition flex items-center justify-center gap-2 text-sm">
-                    <i class="fas fa-sign-out-alt"></i> {{ t('nav.logout') }}
-                </button>
-            </div>
-            {% endif %}
-
-            <a href="#" id="forceRefreshBtn" onclick="forceSystemRefresh(event)" 
-               class="flex items-center gap-3 px-4 py-3 text-sm font-medium text-amber-600 hover:bg-amber-50 rounded-lg transition-colors mt-2 border-t border-gray-100">
-                <span class="text-lg">🔄</span>
-                <span>Refresh System</span>
+            <div class="nav-divider"></div>
+            <a href="/settings" onclick="if(window.oxShowOpening) window.oxShowOpening();" class="nav-link settings-link">
+                <i class="fas fa-cog"></i> {{ t('nav.settings') }}
             </a>
-            <script>
-            function forceSystemRefresh(e) {
-                e.preventDefault();
-                if (!confirm("Clear cache and force reload the system to fetch latest data?")) return;
-                if ('caches' in window) {
-                    caches.keys().then(function(names) {
-                        for (var name of names) caches.delete(name);
-                    });
-                }
-                if ('serviceWorker' in navigator) {
-                    navigator.serviceWorker.getRegistrations().then(function(registrations) {
-                        for (var registration of registrations) registration.unregister();
-                    });
-                }
-                setTimeout(function() {
-                    window.location.href = window.location.pathname + '?_t=' + Date.now();
-                }, 300);
-            }
-            </script>
-
-            <!-- ghost profile chip removed (Phase 2) -->
+            <a href="/offline/?autologin=1" class="nav-link settings-link">
+                <i class="fas fa-mobile-alt"></i> {{ t('nav.offline') }}
+            </a>
+            {% endif %}
         </nav>
+
+        {% if current_user %}
+        <div class="sidebar-tools">
+            <span id="pending-badge" style="display:none;"></span>
+            <button id="installAppBtn" class="sb-btn install hidden">
+                <i class="fas fa-download"></i> {{ t('nav.install_app') }}
+            </button>
+            <button onclick="clearOfflineData()" class="sb-btn clear">
+                <i class="fas fa-trash"></i> {{ t('nav.clear_offline') }}
+            </button>
+            <button onclick="openCalculator(event)" class="sb-btn calc">🧮 Calculator</button>
+            <button onclick="logout()" class="sb-btn logout">
+                <i class="fas fa-sign-out-alt"></i> {{ t('nav.logout') }}
+            </button>
+            <a href="/update" id="check-updates-link" class="sb-btn update">
+                <i class="fas fa-sync-alt"></i> <span id="check-updates-label">Check for updates</span>
+                <span id="update-dot" aria-hidden="true"></span>
+            </a>
+            <a href="#" id="forceRefreshBtn" onclick="forceSystemRefresh(event)" class="sb-btn refresh">
+                <span>🔄</span> <span>Refresh System</span>
+            </a>
+        </div>
+
+        <div class="sidebar-promo">
+            <i class="fas fa-handshake"></i>
+            <p>Together for<br><b>a Smarter Business</b></p>
+        </div>
+
+        <div class="sidebar-user">
+            <div class="avatar">{{ current_user.username[:1] }}</div>
+            <div style="min-width:0;">
+                <div class="su-name">
+                    <span class="truncate">{{ current_user.username }}</span>
+                    {% if current_user.username.lower() == 'oxbee' %}
+                    <span class="sysadmin-badge">⭐ Sys Admin</span>
+                    {% endif %}
+                    {% if current_user.username.lower() != 'oxbee' and current_user.role == 'admin' %}
+                    <span class="protected-badge">Admin</span>
+                    {% endif %}
+                </div>
+                <div class="su-role">{% if current_user.username.lower() == 'oxbee' %}System Admin{% else %}{{ current_user.role }}{% endif %}</div>
+            </div>
+        </div>
+        {% endif %}
     </div>
 
-    <!-- ===== CORRECTED: content + footer wrapped ===== -->
+    <!-- ===================== CONTENT ===================== -->
     <div class="main-content-wrapper">
         {% if current_user %}
-        <!-- RESTORED TOPBAR -->
         <div class="topbar">
             <button class="hamburger-btn" onclick="toggleSidebar()" aria-label="Toggle sidebar">
                 <i class="fas fa-bars"></i>
             </button>
             <div class="topbar-brand">
-                <h1>OX Smart POS</h1>
+                <h1>OX Smart Inventory &amp; POS System</h1>
+                <div class="topbar-sub">Manage Inventory • Process Sales • Grow Your Business</div>
             </div>
             <div class="topbar-actions">
+                <div class="topbar-date" id="topbarDate">
+                    <i class="far fa-calendar-alt"></i>
+                    <div>
+                        <div class="td-day" id="topDay">--</div>
+                        <div class="td-time" id="topTime">--:--</div>
+                    </div>
+                </div>
+                <div class="online-status" id="onlineStatus">
+                    <span class="dot"></span><span class="txt" id="onlineText">Online</span>
+                </div>
                 <div class="notif-wrapper">
                     <button class="notif-bell" id="notifBell" aria-label="Notifications" onclick="toggleNotifications(event)">
                         <i class="fas fa-bell"></i>
@@ -670,11 +395,13 @@ window.addEventListener('load', function() { document.body.classList.add('app-lo
                         </div>
                     </div>
                 </div>
-                <div style="cursor:default; pointer-events:none; user-select:none; color:#cbd5e1; font-weight:600; padding-right:14px;" aria-label="Logged in as {{ current_user.username }}">{{ current_user.username }}</div>
+                <div class="topbar-user" aria-label="Logged in as {{ current_user.username }}">
+                    <div class="avatar">{{ current_user.username[:1] }}</div>
+                    <span class="tu-name">{{ current_user.username }}</span>
+                </div>
             </div>
         </div>
         {% endif %}
-        <!-- END TOPBAR -->
 
         <div class="main-content">
             {% block content %}{% endblock %}
@@ -795,10 +522,10 @@ window.addEventListener('load', function() { document.body.classList.add('app-lo
                 case 'success': return '<i class="fas fa-check-circle" style="color:#16a34a"></i>';
                 case 'warning': return '<i class="fas fa-exclamation-triangle" style="color:#f59e0b"></i>';
                 case 'error': return '<i class="fas fa-times-circle" style="color:#dc2626"></i>';
-                case 'progress': return '<i class="fas fa-sync-alt" style="color:#0ea5e9"></i>';
+                case 'progress': return '<i class="fas fa-sync-alt" style="color:#6366f1"></i>';
                 case 'offline': return '<i class="fas fa-wifi" style="color:#94a3b8"></i>';
                 case 'online': return '<i class="fas fa-wifi" style="color:#16a34a"></i>';
-                default: return '<i class="fas fa-info-circle" style="color:#0284c7"></i>';
+                default: return '<i class="fas fa-info-circle" style="color:#4f46e5"></i>';
             }
         }
         function _timeAgo(ts) {
@@ -1155,6 +882,25 @@ window.addEventListener('load', function() { document.body.classList.add('app-lo
     }
     window.clearOfflineData = clearOfflineData;
 
+    function forceSystemRefresh(e) {
+        e.preventDefault();
+        if (!confirm("Clear cache and force reload the system to fetch latest data?")) return;
+        if ('caches' in window) {
+            caches.keys().then(function(names) {
+                for (var name of names) caches.delete(name);
+            });
+        }
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then(function(registrations) {
+                for (var registration of registrations) registration.unregister();
+            });
+        }
+        setTimeout(function() {
+            window.location.href = window.location.pathname + '?_t=' + Date.now();
+        }, 300);
+    }
+    window.forceSystemRefresh = forceSystemRefresh;
+
     const REMINDER_INTERVAL = 6 * 60 * 60 * 1000;
     function showSyncReminder() {
         if (!isAppMode()) return;
@@ -1232,6 +978,48 @@ window.addEventListener('load', function() { document.body.classList.add('app-lo
             return response;
         };
     })();
+</script>
+
+<!-- NEW: topbar live clock, online status, active-nav highlight -->
+<script>
+(function () {
+    'use strict';
+    function tick() {
+        var d = new Date();
+        var day = document.getElementById('topDay');
+        var tm  = document.getElementById('topTime');
+        if (day) day.textContent = d.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }).replace(/^(\w+)\s/, '$1, ');
+        if (tm)  tm.textContent  = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    }
+    function paintOnline() {
+        var box = document.getElementById('onlineStatus');
+        var txt = document.getElementById('onlineText');
+        if (!box || !txt) return;
+        var on = navigator.onLine;
+        box.classList.toggle('offline', !on);
+        txt.textContent = on ? 'Online' : 'Offline';
+    }
+    function markActiveNav() {
+        var p = (location.pathname.replace(/\/+$/, '')) || '/';
+        document.querySelectorAll('#sidebar a.nav-link[href]').forEach(function (a) {
+            var h = ((a.getAttribute('href') || '').split('?')[0].replace(/\/+$/, '')) || '/';
+            if (h === p) {
+                a.classList.add('active');
+                var menu = a.closest('.dropdown-menu');
+                if (menu) {
+                    menu.classList.add('open');
+                    var tg = menu.previousElementSibling;
+                    if (tg) tg.classList.add('open');
+                }
+            }
+        });
+    }
+    tick(); setInterval(tick, 15000);
+    paintOnline();
+    window.addEventListener('online', paintOnline);
+    window.addEventListener('offline', paintOnline);
+    markActiveNav();
+})();
 </script>
 
 <!-- notif-server-bridge -->
@@ -1447,13 +1235,6 @@ window.OX_LOGOUT_CLEAR = function() {
 })();
 </script>
 
-<style>
-#ox-opening-toast { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(15, 23, 42, 0.95); color: #00CFCF; padding: 14px 24px; border-radius: 12px; display: none; align-items: center; gap: 12px; font-weight: 600; font-size: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.5), 0 0 0 1px rgba(0,207,207,0.3); z-index: 2147483647; pointer-events: none; backdrop-filter: blur(4px); animation: oxFadeIn 0.2s ease-out; }
-#ox-opening-toast.show { display: flex; }
-.ox-spinner { width: 18px; height: 18px; border: 3px solid rgba(0, 207, 207, 0.3); border-top-color: #00CFCF; border-radius: 50%; animation: oxSpin 0.6s linear infinite; }
-@keyframes oxSpin { to { transform: rotate(360deg); } }
-@keyframes oxFadeIn { from { opacity: 0; transform: translate(-50%, -50%); } to { opacity: 1; transform: translate(-50%, -50%); } }
-</style>
 <div id="ox-opening-toast"><div class="ox-spinner"></div><span>Opening... Please wait</span></div>
 <script>
 (function(){
@@ -1493,76 +1274,47 @@ window.OX_LOGOUT_CLEAR = function() {
 <!-- ============================================================ -->
 <!-- MEGA_UI_V1 — Calculator + AI chat (drag handle + New Chat)   -->
 <!-- ============================================================ -->
-<style>
-    /* Floating AI Button */
-    #ai-assistant-btn {
-        position: fixed; bottom: 24px; right: 84px;
-        width: 56px; height: 56px; border-radius: 50%;
-        background: #4f46e5; color: white;
-        display: flex; align-items: center; justify-content: center;
-        box-shadow: 0 4px 12px rgba(79, 70, 229, 0.4);
-        cursor: grab; z-index: 999998; font-size: 28px;
-        user-select: none; touch-action: none;
-    }
+<div id="ai-assistant-btn" onclick="toggleAIChat()" role="button" tabindex="0" aria-label="Open AI assistant"
+     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleAIChat();}">
+    <span class="ai-pulse"></span>
+    <span class="ai-core">
+        <svg viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true">
+            <path d="M10 2l2.1 5.9L18 10l-5.9 2.1L10 18l-2.1-5.9L2 10l5.9-2.1z"/>
+            <path d="M19 13l1.05 2.95L23 17l-2.95 1.05L19 21l-1.05-2.95L15 17l2.95-1.05z"/>
+        </svg>
+        <span class="ai-label">AI</span>
+    </span>
+    <span class="ai-online"></span>
 
-    /* Chat Window */
-    #ai-chat-window {
-        position: fixed; bottom: 90px; right: 24px;
-        width: 350px; max-width: calc(100vw - 24px); height: 500px; max-height: calc(100vh - 120px);
-        background: white; border-radius: 12px;
-        box-shadow: 0 10px 25px rgba(0,0,0,0.2);
-        display: none; flex-direction: column; z-index: 999999;
-        border: 1px solid #e5e7eb; overflow: hidden; resize: both; min-width: 300px; min-height: 300px;
-    }
-    #ai-chat-header {
-        background: #4f46e5; color: white; padding: 10px 12px;
-        display: flex; align-items: center; gap: 8px;
-        font-weight: bold; cursor: grab; user-select: none; touch-action: none;
-    }
-    #ai-chat-drag-handle {
-        font-size: 1rem; line-height: 1;
-        padding: 2px 8px; background: rgba(255,255,255,0.18);
-        border-radius: 6px; cursor: grab; flex-shrink: 0;
-    }
-    #ai-chat-title { flex: 1; font-size: 0.9rem; }
-    .ai-hdr-btn {
-        cursor: pointer; font-size: 12px; background: rgba(255,255,255,0.2);
-        padding: 4px 8px; border-radius: 4px; border: none; color: white;
-        font-weight: 700;
-    }
-    .ai-hdr-btn:hover { background: rgba(255,255,255,0.3); }
-    #ai-chat-body { flex: 1; padding: 12px; overflow-y: auto; background: #f9fafb; display: flex; flex-direction: column; }
-    #ai-chat-input-area { display: flex; padding: 12px; background: white; border-top: 1px solid #e5e7eb; }
-    #ai-chat-input { flex: 1; border: 1px solid #d1d5db; border-radius: 20px; padding: 8px 12px; outline: none; }
-    #ai-chat-send { background: #4f46e5; color: white; border: none; border-radius: 50%; width: 36px; height: 36px; margin-left: 8px; cursor: pointer; }
-    .ai-msg { margin-bottom: 10px; padding: 8px 12px; border-radius: 8px; font-size: 13px; max-width: 85%; line-height: 1.4; }
-    .ai-msg.bot { background: #e0e7ff; color: #3730a3; align-self: flex-start; border-bottom-left-radius: 0; }
-    .ai-msg.user { background: #4f46e5; color: white; align-self: flex-end; margin-bottom-right-radius: 0; }
-
-    /* Calculator */
-    #calc-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: none; align-items: center; justify-content: center; z-index: 999999; }
-    #calc-box { background: white; padding: 20px; border-radius: 12px; width: 95vw; max-width: 400px; }
-    #calc-screen { width: 100%; height: 50px; text-align: right; font-size: 24px; margin-bottom: 10px; border: 1px solid #ccc; border-radius: 6px; padding: 5px; background: #f8f9fa; }
-    .calc-btn { width: 22%; height: 50px; margin: 1%; font-size: 18px; border: none; border-radius: 6px; background: #e5e7eb; cursor: pointer; }
-    .calc-btn.op { background: #fcd34d; }
-</style>
-
-<div id="ai-assistant-btn" onclick="toggleAIChat()">
-    🤖
-    
+    <div id="ai-bubble" class="ai-bubble" role="status" aria-live="polite" data-user="{{ current_user.username if current_user else '' }}">
+        <button type="button" class="ai-bubble-close" aria-label="Close message" onclick="oxAiBubbleClose(event)">&times;</button>
+        <div class="ai-bubble-title"><span>✨</span><span id="aiBubbleTitle">Hi there!</span></div>
+        <div class="ai-bubble-text" id="aiBubbleText">I'm your Smart AI assistant, ready to help.</div>
+        <div class="ai-bubble-hint">Tap to chat →</div>
+        <div class="ai-bubble-progress"><span id="aiBubbleBar"></span></div>
+        <span class="ai-dot d1"></span><span class="ai-dot d2"></span>
+    </div>
 </div>
 
 <div id="ai-chat-window">
     <div id="ai-chat-header">
         <span id="ai-chat-drag-handle" title="Drag to move">⠿</span>
-        <span id="ai-chat-title">🤖 Smart Assistant</span>
+        <span class="ai-avatar">AI</span>
+        <span id="ai-chat-title" class="ai-title-wrap"><span class="ai-title-main">Smart Assistant</span><span class="ai-title-sub"><i class="ai-live"></i> Online · ready to help</span></span>
         <button class="ai-hdr-btn" onclick="startNewChat(event)" title="New chat">+ New</button>
         <button class="ai-hdr-btn" id="ai-chat-history-btn" onclick="toggleChatHistory()">History</button>
         <span style="cursor:pointer; font-size:1.2rem;" onclick="toggleAIChat()">✕</span>
     </div>
-    <div id="ai-chat-history-list" class="hidden" style="padding: 10px; background: #f3f4f6; border-bottom: 1px solid #ddd; max-height: 150px; overflow-y: auto;"></div>
+    <div id="ai-chat-history-list" class="hidden" style="padding: 10px; max-height: 150px; overflow-y: auto;"></div>
     <div id="ai-chat-body">
-        <div class="ai-msg bot">Hello! 👋 I am your Smart Assistant. I can check stock, analyze sales, or guide you. Try asking "how many products do I have?"</div>
+        <div class="ai-msg bot">Hello! 👋 I am your Smart Assistant. I can check stock, analyze sales, or guide you. Try asking "how many products do I have?"
+            <div class="ai-chips">
+                <button type="button" class="ai-chip" onclick="aiQuick('how many products do I have?')">📦 My products</button>
+                <button type="button" class="ai-chip" onclick="aiQuick('how are my sales today?')">💰 Today's sales</button>
+                <button type="button" class="ai-chip" onclick="aiQuick('which products are low on stock?')">⚠️ Low stock</button>
+                <button type="button" class="ai-chip" onclick="aiQuick('what are my top selling products?')">🏆 Top sellers</button>
+            </div>
+        </div>
     </div>
     <div id="ai-chat-input-area">
         <textarea id="ai-chat-input" rows="1" placeholder="Ask about your data..." onkeypress="if(event.key==='Enter' && !event.shiftKey) { event.preventDefault(); sendAIMessage(); }" style="resize:none; overflow-y:hidden;"></textarea>
@@ -1592,7 +1344,7 @@ window.OX_LOGOUT_CLEAR = function() {
             <button class="calc-btn op" onclick="calcPress('+')">+</button>
             <button class="calc-btn" style="width: 98%; background:#fca5a5;" onclick="calcPress('C')">Clear</button>
         </div>
-        <button onclick="document.getElementById('calc-modal').style.display='none'" style="width:100%; margin-top:10px; padding:10px; background:#374151; color:white; border-radius:6px;">Close</button>
+        <button onclick="document.getElementById('calc-modal').style.display='none'" style="width:100%; margin-top:10px; padding:10px; background:#374151; color:white; border-radius:10px;">Close</button>
     </div>
 </div>
 
@@ -1938,7 +1690,13 @@ const OX_AI = {
         if (!body) return;
         
         if (chat.messages.length === 0) {
-            body.innerHTML = `<div class="ai-msg bot">Hello! 👋 I am your Smart Assistant. I can check stock, navigate pages, or guide you. Try asking "what should I buy?"</div>`;
+            body.innerHTML = `<div class="ai-msg bot">Hello! 👋 I am your Smart Assistant. I can check stock, navigate pages, or guide you. Try asking "what should I buy?"
+                <div class="ai-chips">
+                    <button type="button" class="ai-chip" onclick="aiQuick('how many products do I have?')">📦 My products</button>
+                    <button type="button" class="ai-chip" onclick="aiQuick('how are my sales today?')">💰 Today's sales</button>
+                    <button type="button" class="ai-chip" onclick="aiQuick('which products are low on stock?')">⚠️ Low stock</button>
+                    <button type="button" class="ai-chip" onclick="aiQuick('what are my top selling products?')">🏆 Top sellers</button>
+                </div></div>`;
         } else {
             body.innerHTML = chat.messages.map(m => `<div class="ai-msg ${m.role}">${this.formatText(m.text)}</div>`).join('');
         }
@@ -1964,6 +1722,7 @@ const OX_AI = {
         
         if (isOpening) {
             this.loadChat(this.currentChatId);
+            try { if (window.oxAiBubbleHide) window.oxAiBubbleHide(); } catch (e) {}
             // Reset badge when opened
             this.adviceCount = 0;
             const badge = document.getElementById('ai-badge');
@@ -2068,6 +1827,11 @@ window.toggleAIChat = () => OX_AI.toggleChat();
 window.startNewChat = (e) => OX_AI.startNewChat(e);
 window.toggleChatHistory = () => OX_AI.toggleHistory();
 window.sendAIMessage = () => OX_AI.sendMessage();
+window.aiQuick = function (t) {
+    var i = document.getElementById('ai-chat-input');
+    if (i) i.value = t;
+    OX_AI.sendMessage();
+};
 
 // Boot AI
 document.addEventListener('DOMContentLoaded', () => OX_AI.init());
@@ -2234,47 +1998,6 @@ document.addEventListener('DOMContentLoaded', () => OX_AI.init());
 <!-- ============================================================ -->
 <!-- TRACKER_V3 (minimal, always-on)                              -->
 <!-- ============================================================ -->
-<style>
-#ox-tracker-min {
-  position: fixed !important; top: 100px !important; right: 12px !important;
-  width: 300px !important; max-height: 55vh !important; overflow-y: auto !important;
-  background: rgba(0,0,0,0.95) !important; color: #0f0 !important;
-  font-family: monospace !important; font-size: 11px !important; line-height: 1.4 !important;
-  padding: 8px 10px !important; border-radius: 10px !important;
-  z-index: 2147483646 !important; border: 2px solid #0f0 !important;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.6) !important; display: none !important;
-}
-#ox-tracker-min.show { display: block !important; }
-#ox-tracker-min .hdr {
-  display: flex !important; justify-content: space-between !important;
-  cursor: pointer !important; font-weight: bold !important;
-  padding-bottom: 4px !important; border-bottom: 1px solid #0f0 !important;
-  margin-bottom: 4px !important;
-}
-#ox-tracker-min .ln { word-break: break-word !important; margin-bottom: 2px !important; }
-#ox-tracker-min .ln.err { color: #f87171 !important; font-weight: bold !important; }
-#ox-tracker-min .ln.warn { color: #fbbf24 !important; }
-#ox-tracker-min .ln.ok { color: #67e8f9 !important; }
-
-#ox-tracker-btn {
-  position: fixed !important;
-  top: 100px !important; right: 16px !important;
-  width: 56px !important; height: 56px !important;
-  border-radius: 50% !important; background: #dc2626 !important;
-  color: white !important; border: 3px solid #ffffff !important;
-  cursor: grab !important; font-size: 24px !important;
-  z-index: 2147483647 !important; display: flex !important;
-  align-items: center !important; justify-content: center !important;
-  box-shadow: 0 4px 16px rgba(220,38,38,0.8) !important;
-  user-select: none !important; touch-action: none !important;
-  animation: ox-tracker-pulse 1.8s ease-in-out infinite !important;
-}
-@keyframes ox-tracker-pulse {
-  0%, 100% { transform: scale(1); box-shadow: 0 4px 16px rgba(220,38,38,0.8); }
-  50%      { transform: scale(1.08); box-shadow: 0 4px 24px rgba(220,38,38,1); }
-}
-</style>
-
 <button id="ox-tracker-btn" onclick="document.getElementById('ox-tracker-min').classList.toggle('show')">🐞</button>
 <div id="ox-tracker-min">
   <div class="hdr" onclick="document.getElementById('ox-tracker-min').classList.remove('show')">
@@ -2540,37 +2263,235 @@ document.addEventListener('DOMContentLoaded', () => OX_AI.init());
 </script>
 
 
+<!-- ============================================================ -->
+<!-- AI_BUBBLE_V1 — "thought" greeting that follows the AI icon   -->
+<!-- ============================================================ -->
+<script>
+(function () {
+    'use strict';
+    var btn = document.getElementById('ai-assistant-btn');
+    var bub = document.getElementById('ai-bubble');
+    if (!btn || !bub) return;
+
+    var KEY = 'ox_ai_bubble_seen';
+    var AUTO_MS = 15000;      // auto-dismiss after 15 s
+    var GAP = 36;             // room for the trailing thought dots
+    var visible = false, timer = null, raf = null;
+
+    function greeting() {
+        var h = new Date().getHours();
+        return h < 12 ? 'Good morning' : (h < 17 ? 'Good afternoon' : 'Good evening');
+    }
+
+    function place() {
+        if (!visible) return;
+        var r = btn.getBoundingClientRect();
+        var W = window.innerWidth, H = window.innerHeight;
+        var bw = bub.offsetWidth, bh = bub.offsetHeight;
+        var above = r.top >= (bh + GAP + 8) || r.top > (H - r.bottom);
+        var alignRight = (r.left + r.width / 2) > W / 2;
+        var desired = alignRight ? (r.right - bw) : r.left;
+        desired = Math.max(8, Math.min(W - bw - 8, desired));
+        bub.style.left = (desired - r.left) + 'px';
+        bub.style.right = 'auto';
+        if (above) { bub.style.bottom = (r.height + GAP) + 'px'; bub.style.top = 'auto'; }
+        else       { bub.style.top = (r.height + GAP) + 'px'; bub.style.bottom = 'auto'; }
+        bub.classList.toggle('below', !above);
+        var cx = r.left + r.width / 2 - desired;
+        cx = Math.max(24, Math.min(bw - 24, cx));
+        bub.style.setProperty('--tail-x', cx + 'px');
+    }
+    function schedulePlace() {
+        if (!visible) return;
+        if (raf) cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(place);
+    }
+
+    function show() {
+        if (visible) return;
+        var chat = document.getElementById('ai-chat-window');
+        if (chat && chat.style.display === 'flex') return;
+        var name = bub.getAttribute('data-user') || '';
+        var t = document.getElementById('aiBubbleTitle');
+        var x = document.getElementById('aiBubbleText');
+        if (t) t.textContent = greeting() + (name ? ', ' + name : '') + '!';
+        if (x) x.textContent = "I'm your AI assistant — I'm here and ready to help with stock, sales and quick navigation.";
+        visible = true;
+        place();
+        bub.classList.add('show');
+        btn.classList.add('ai-attn');
+        var bar = document.getElementById('aiBubbleBar');
+        if (bar) { bar.style.animation = 'none'; void bar.offsetWidth; bar.style.animation = 'aiBubbleBar ' + AUTO_MS + 'ms linear forwards'; }
+        clearTimeout(timer);
+        timer = setTimeout(hide, AUTO_MS);
+        try { sessionStorage.setItem(KEY, '1'); } catch (e) {}
+    }
+    function hide() {
+        visible = false;
+        clearTimeout(timer);
+        bub.classList.remove('show');
+        btn.classList.remove('ai-attn');
+    }
+
+    window.oxAiBubbleHide = hide;
+    window.oxAiBubbleShow = show;
+    window.oxAiBubbleClose = function (e) {
+        if (e) { e.stopPropagation(); e.preventDefault(); }
+        hide();
+    };
+
+    // Keep the bubble attached while the icon is dragged
+    ['mousemove', 'touchmove'].forEach(function (ev) { document.addEventListener(ev, schedulePlace, { passive: true }); });
+    ['mouseup', 'touchend'].forEach(function (ev) { document.addEventListener(ev, function () { setTimeout(place, 280); }, { passive: true }); });
+
+    // Keep the floating icon inside the screen (phones, rotation, saved desktop positions)
+    function clampBtn() {
+        var r = btn.getBoundingClientRect();
+        var W = window.innerWidth, H = window.innerHeight;
+        var nl = r.left, nt = r.top;
+        if (r.right > W - 4) nl = W - r.width - 8;
+        if (r.left < 4) nl = 8;
+        if (r.bottom > H - 4) nt = H - r.height - 8;
+        if (r.top < 4) nt = 8;
+        if (nl !== r.left || nt !== r.top) {
+            btn.style.left = nl + 'px'; btn.style.top = nt + 'px';
+            btn.style.right = 'auto'; btn.style.bottom = 'auto';
+        }
+    }
+    window.addEventListener('resize', function () { clampBtn(); schedulePlace(); });
+    window.addEventListener('orientationchange', function () { setTimeout(function () { clampBtn(); place(); }, 250); });
+    setTimeout(clampBtn, 1700);
+
+    // Greet the user when the system opens (once per browser session)
+    window.addEventListener('load', function () {
+        setTimeout(function () {
+            var loggedIn = !!document.getElementById('notifBell');
+            var seen = false;
+            try { seen = sessionStorage.getItem(KEY) === '1'; } catch (e) {}
+            if (loggedIn && !seen) show();
+        }, 2200);
+    });
+})();
+</script>
+
+<!-- ============================================================ -->
+<!-- PWA UPDATE SYSTEM                                            -->
+<!--  - registers the service worker                              -->
+<!--  - notices a new deployment (new sw.js => "waiting" worker)  -->
+<!--  - lights the dot on the sidebar link straight away          -->
+<!--  - shows the banner a minute later (Update now -> /update)   -->
+<!--  Bump SW_URL's ?v= number whenever you bump CACHE_NAME in    -->
+<!--  sw.js so browsers fetch the new worker.                     -->
+<!-- ============================================================ -->
+<script>
+(function () {
+    'use strict';
+
+    var SW_URL = '/sw.js?v=10.2.0';
+    var BANNER_DELAY_MS = 60 * 1000;          // banner shows this long after detection
+    var CHECK_EVERY_MS = 5 * 60 * 1000;       // background check interval
+    var FOCUS_CHECK_GAP_MS = 60 * 1000;       // min gap between checks on tab focus
+    var REMIND_AFTER_DISMISS_MS = 15 * 60 * 1000;
+    var DETECT_KEY = 'ox_update_detected_at';
+
+    var reg = null, updateReady = false, lastCheckAt = 0;
+    var bannerTimer = null, remindTimer = null;
+
+    function $(id) { return document.getElementById(id); }
+    function onUpdatePage() { return (location.pathname.replace(/\/+$/, '') || '/') === '/update'; }
+
+    function setLinkState(ready) {
+        var link = $('check-updates-link'), label = $('check-updates-label'), dot = $('update-dot');
+        if (link) link.classList.toggle('has-update', ready);
+        if (dot) dot.classList.toggle('show', ready);
+        if (label) label.textContent = ready ? 'Update available' : 'Check for updates';
+    }
+    function showBanner() {
+        var b = $('pwa-update-banner');
+        if (b && updateReady && !onUpdatePage()) b.classList.add('show');
+    }
+    function hideBanner() {
+        var b = $('pwa-update-banner');
+        if (b) b.classList.remove('show');
+    }
+
+    function markUpdateReady() {
+        var firstTime = !updateReady;
+        updateReady = true;
+        var detectedAt = 0;
+        try { detectedAt = parseInt(localStorage.getItem(DETECT_KEY) || '0', 10) || 0; } catch (e) {}
+        if (!detectedAt) {
+            detectedAt = Date.now();
+            try { localStorage.setItem(DETECT_KEY, String(detectedAt)); } catch (e) {}
+        }
+        setLinkState(true);
+        if (firstTime && window.Notifications && !onUpdatePage()) {
+            try {
+                window.Notifications.add({
+                    id: 'oxUpdate', type: 'info', title: 'Update available',
+                    message: 'A new version is ready. Open the update page when you are ready.',
+                    persistent: true, silent: true,
+                    action: { label: 'Update now', callback: "window.location.href='/update'" }
+                });
+            } catch (e) {}
+        }
+        clearTimeout(bannerTimer);
+        var wait = Math.max(0, BANNER_DELAY_MS - (Date.now() - detectedAt));
+        bannerTimer = setTimeout(showBanner, wait);
+    }
+
+    function clearStaleUpdateState() {
+        updateReady = false;
+        try { localStorage.removeItem(DETECT_KEY); } catch (e) {}
+        try { if (window.Notifications) window.Notifications.remove('oxUpdate'); } catch (e) {}
+        setLinkState(false);
+    }
+
+    window.pwaDismissBanner = function () {
+        hideBanner();
+        clearTimeout(remindTimer);
+        remindTimer = setTimeout(function () { if (updateReady) showBanner(); }, REMIND_AFTER_DISMISS_MS);
+    };
+
+    function silentCheck() {
+        if (!reg || !navigator.onLine) return;
+        lastCheckAt = Date.now();
+        reg.update().catch(function () {});
+    }
+
+    function init() {
+        if (!('serviceWorker' in navigator)) return;
+
+        navigator.serviceWorker.register(SW_URL).then(function (r) {
+            reg = r;
+            console.log('✅ Service Worker registered (' + SW_URL + ')');
+
+            r.addEventListener('updatefound', function () {
+                var nw = r.installing;
+                if (!nw) return;
+                nw.addEventListener('statechange', function () {
+                    if (nw.state === 'installed' && navigator.serviceWorker.controller) markUpdateReady();
+                });
+            });
+
+            if (r.waiting && navigator.serviceWorker.controller) markUpdateReady();
+            else if (!r.installing) clearStaleUpdateState();
+        }).catch(function (err) {
+            console.log('❌ SW registration failed:', err);
+        });
+
+        setInterval(silentCheck, CHECK_EVERY_MS);
+        document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'visible' && Date.now() - lastCheckAt > FOCUS_CHECK_GAP_MS) silentCheck();
+        });
+    }
+
+    init();
+})();
+</script>
+
 <!-- PHASE5_HEADS_UP_V1 -->
 <div id="ox-heads-up-container"></div>
-<style id="ox-heads-up-style">
-#ox-heads-up-container {
-    position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
-    width: 90%; max-width: 400px; z-index: 2147483647;
-    display: flex; flex-direction: column; gap: 10px; pointer-events: none;
-}
-.ox-heads-up {
-    background: rgba(30, 41, 59, 0.96); backdrop-filter: blur(10px);
-    border: 1px solid rgba(255,255,255,0.12); border-radius: 16px;
-    padding: 12px 16px; color: #e2e8f0; box-shadow: 0 10px 30px rgba(0,0,0,0.55);
-    display: flex; align-items: flex-start; gap: 12px;
-    animation: oxHUSlideDown 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
-    pointer-events: auto; cursor: pointer; transition: transform 0.15s ease;
-}
-.ox-heads-up:hover { transform: scale(1.015); }
-.ox-heads-up.dismissing { animation: oxHUSlideUp 0.3s ease-in forwards; }
-.ox-heads-up .hu-icon { font-size: 20px; flex-shrink: 0; margin-top: 2px; }
-.ox-heads-up .hu-content { flex: 1; min-width: 0; }
-.ox-heads-up .hu-title { font-weight: 700; font-size: 0.9rem; margin-bottom: 2px; color: #f1f5f9; }
-.ox-heads-up .hu-msg { font-size: 0.8rem; color: #94a3b8; line-height: 1.35; }
-@keyframes oxHUSlideDown { from { transform: translateY(-140%); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
-.hu-actions { margin-top: 8px; display: flex; gap: 6px; }
-.hu-action-btn { background: rgba(0,207,207,0.2); color: #67e8f9; border: 1px solid rgba(0,207,207,0.4); padding: 4px 10px; border-radius: 6px; font-size: 0.7rem; font-weight: 700; cursor: pointer; font-family: inherit; }
-.hu-action-btn:hover { background: rgba(0,207,207,0.35); }
-.notif-action-btn { background: rgba(0,207,207,0.2); color: #67e8f9; border: 1px solid rgba(0,207,207,0.4); padding: 3px 8px; border-radius: 5px; font-size: 0.68rem; font-weight: 700; cursor: pointer; margin-top: 6px; font-family: inherit; }
-.notif-action-btn:hover { background: rgba(0,207,207,0.35); }
-@keyframes oxHUSlideUp { from { transform: translateY(0); opacity: 1; } to { transform: translateY(-140%); opacity: 0; } }
-</style>
-
 
 <script>
 // PHASE-GATE-TRACKER

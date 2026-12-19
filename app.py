@@ -576,6 +576,12 @@ def signup():
     return render_template("signup.html")
 
 # ===================== PROTECTED ROUTES =====================
+@app.route("/update")
+@login_required
+def update_page():
+    return render_template("update.html")
+
+
 @app.route("/")
 def dashboard():
     # SESSION_TTL_V1 — if unauthenticated, forward the short-session flag
@@ -3414,7 +3420,7 @@ def api_update_settings():
         or str(session.get('username') or '').lower() == 'oxbee'
     )
 
-    USER_FIELDS = {'theme', 'font_size', 'font_family'}
+    USER_FIELDS = {'theme', 'font_size', 'font_family', 'font_weight'}
     ADMIN_FIELDS = {
         'currency_symbol', 'currency_code', 'language',
         'date_format', 'low_stock_threshold',
@@ -3450,13 +3456,14 @@ def _default_settings():
     (login page) so base.html's `settings.X` references never
     resolve to Undefined (which breaks the JS APP_SETTINGS object)."""
     return {
-        'theme': 'light',
+        'theme': 'auto',
         'currency_symbol': '₵',
         'currency_code': 'GHS',
         'language': 'en',
         'date_format': 'DD/MM/YYYY',
         'font_size': 'medium',
         'font_family': 'system',
+        'font_weight': 'regular',
         'low_stock_threshold': 10,
     }
 
@@ -3477,6 +3484,10 @@ def api_update_app_settings():
     if not is_admin:
         return jsonify({'success': False, 'error': 'Admin access required'}), 403
     data = request.json or {}
+    # Developer credit: system admin (oxbee) only  [OX_DEV_GATE_V1]
+    if str(session.get('username') or '').lower() != 'oxbee':
+        data.pop('receipt_dev_name', None)
+        data.pop('receipt_dev_contact', None)
     ok, keys, err = update_app_settings(data)
     if not ok:
         return jsonify({'success': False, 'error': err or 'Update failed'}), 400
@@ -3931,12 +3942,21 @@ def api_archive_batches():
     batches = [b for b in purchases if b['name'] == name and b['brand'] == brand]
     return jsonify(batches)
 
+def _iso(v):
+    if not v:
+        return None
+    return v.isoformat() if hasattr(v, 'isoformat') else str(v).replace(' ', 'T', 1)
+
 @app.route('/api/sync/all', methods=['GET'])
 @login_required
 def api_sync_all():
     """Return all data needed for offline sync: products, batches, sales, claims."""
     conn = get_connection()
     cursor = conn.cursor()
+    if not _pg_backend():
+        # SQLite keeps users and user_logs in auth.db
+        from database.db import AUTH_DB_PATH
+        cursor.execute("ATTACH DATABASE ? AS auth", (AUTH_DB_PATH,))
     try:
         # 1. Products (active, not permanently deleted)
         cursor.execute("""
@@ -3956,10 +3976,10 @@ def api_sync_all():
                 "name": r[1],
                 "brand": r[2] or '',
                 "category": r[3] or '',
-                "cost_price": float(r[4]),
-                "selling_price": float(r[5]),
-                "stock": int(r[6]),
-                "discount": float(r[7])
+                "cost_price": float(r[4] or 0),
+                "selling_price": float(r[5] or 0),
+                "stock": int(r[6] or 0),
+                "discount": float(r[7] or 0)
             }
             for r in products
         ]
@@ -3980,14 +4000,14 @@ def api_sync_all():
                 "product_id": r[1],
                 "quantity": r[2],
                 "remaining_quantity": r[3],
-                "cost_price": float(r[4]),
-                "selling_price": float(r[5]),
-                "discount": float(r[6]),
-                "date": r[7].isoformat() if r[7] else None,
+                "cost_price": float(r[4] or 0),
+                "selling_price": float(r[5] or 0),
+                "discount": float(r[6] or 0),
+                "date": _iso(r[7]),
                 "action": r[8] or '',
                 "source": r[9] or '',
                 "original_quantity": r[10],
-                "original_date": r[11].isoformat() if r[11] else None,
+                "original_date": _iso(r[11]),
                 "original_cost_price": float(r[12]) if r[12] else 0,
                 "original_selling_price": float(r[13]) if r[13] else 0,
                 "original_discount": float(r[14]) if r[14] else 0,
@@ -4010,11 +4030,11 @@ def api_sync_all():
         sales_list = [
             {
                 "id": r[0],
-                "date": r[1].isoformat() if r[1] else None,
-                "subtotal": float(r[2]),
-                "discount": float(r[3]),
-                "total": float(r[4]),
-                "profit": float(r[5]),
+                "date": _iso(r[1]),
+                "subtotal": float(r[2] or 0),
+                "discount": float(r[3] or 0),
+                "total": float(r[4] or 0),
+                "profit": float(r[5] or 0),
                 "reversed": r[6],
                 "payment_method": r[7] or 'cash',
                 "cheque_number": r[8],
@@ -4039,9 +4059,9 @@ def api_sync_all():
                 "product_id": r[2],
                 "batch_id": r[3],
                 "quantity": r[4],
-                "selling_price": float(r[5]),
-                "cost_price": float(r[6]),
-                "profit": float(r[7])
+                "selling_price": float(r[5] or 0),
+                "cost_price": float(r[6] or 0),
+                "profit": float(r[7] or 0)
             }
             for r in items
         ]
@@ -4066,8 +4086,8 @@ def api_sync_all():
                 "description": r[7] or '',
                 "quantity": r[8],
                 "status": r[9] or 'active',
-                "created_at": r[10].isoformat() if r[10] else None,
-                "updated_at": r[11].isoformat() if r[11] else None
+                "created_at": _iso(r[10]),
+                "updated_at": _iso(r[11])
             }
             for r in claims
         ]
@@ -4092,7 +4112,7 @@ def api_sync_all():
                 "stock": r[6] or 0,
                 "discount": float(r[7]) if r[7] else 0,
                 "action": r[8] or '',
-                "deleted_at": r[9].isoformat() if r[9] else None,
+                "deleted_at": _iso(r[9]),
                 "batch_id": r[10],
                 "batch_quantity": r[11],
                 "batch_remaining": r[12],

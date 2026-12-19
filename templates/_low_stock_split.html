@@ -1,10 +1,83 @@
 <!--
-    Reusable two-panel low-stock section.
+    Reusable low-stock section (modern theme v3).
     Pass `low_stock_category` from the including template:
-        dashboard   → "all"
-        products    → "Accessory"
-        screens     → "Screen"
+        dashboard   -> "all"
+        products    -> "Accessory"
+        screens     -> "Screen"
+    IDs used by static/js/low_stock_split.js (do not rename):
+        #lowStockSplitRoot, #lowStockSplitSubtitle, #lowStockSplitBody,
+        #lowStockSearch, #lowStockSearchClear, #lowStockVisibleCount, #lowStockNoMatch
+    The search is handled inside low_stock_split.js (no script needed here).
 -->
+<style>
+#lowStockSplitRoot {
+    container-type: inline-size;
+    margin-bottom: 0; display: flex; flex-direction: column; height: 100%;
+    --panel-accent: linear-gradient(90deg, #ef4444, #f97316);
+    --panel-tint: #fff4f4;
+}
+body.dark-theme #lowStockSplitRoot { --panel-tint: #261217; }
+
+/* ---------- header ---------- */
+#lowStockSplitRoot .ls-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+#lowStockSplitRoot .ls-title { display: flex; align-items: center; gap: 10px; font-size: 1.15rem; font-weight: 800; color: var(--text-primary); }
+#lowStockSplitRoot .ls-title-icon { width: 34px; height: 34px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: 0.95rem; background: linear-gradient(135deg, #f87171, #dc2626); box-shadow: 0 6px 14px rgba(220,38,38,0.3); }
+#lowStockSplitRoot .ls-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#lowStockSplitRoot .ls-chip { font-size: 0.72rem; font-weight: 700; padding: 3px 12px; border-radius: 999px; background: var(--hover-bg); color: var(--text-secondary); white-space: nowrap; }
+#lowStockSplitRoot .ls-chip.danger { background: #fee2e2; color: #dc2626; }
+body.dark-theme #lowStockSplitRoot .ls-chip.danger { background: #4c1d1d; color: #fca5a5; }
+
+/* ---------- search ---------- */
+#lowStockSplitRoot .ls-search { position: relative; margin-bottom: 12px; }
+#lowStockSplitRoot .ls-search > i.fa-search { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--text-light); font-size: 0.85rem; pointer-events: none; }
+#lowStockSplitRoot .ls-search input { padding: 10px 40px 10px 38px; border-radius: 999px; font-size: 0.86rem; background: var(--hover-bg); border: 1px solid transparent; }
+#lowStockSplitRoot .ls-search input:focus { background: var(--input-bg); border-color: var(--accent); }
+#lowStockSplitRoot .ls-clear { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--border-color); color: var(--text-secondary); cursor: pointer; font-size: 0.7rem; display: none; align-items: center; justify-content: center; }
+#lowStockSplitRoot .ls-clear.show { display: inline-flex; }
+#lowStockSplitRoot .ls-clear:hover { background: #e0e7ff; color: #4338ca; }
+@media (max-width: 640px) { #lowStockSplitRoot .ls-search input { font-size: 16px; } }
+
+/* ---------- body ---------- */
+#lowStockSplitBody { flex: 1; min-height: 0; max-height: 440px; overflow-y: auto; overflow-x: hidden; padding-right: 4px; }
+#lowStockSplitBody .ls-cols { display: grid; grid-template-columns: 1fr; gap: 12px; }
+@container (min-width: 640px) { #lowStockSplitBody .ls-cols { grid-template-columns: 1fr 1fr; } }
+#lowStockSplitBody .ls-col { min-width: 0; border: 1px solid var(--border-color); border-radius: 14px; padding: 12px; background: var(--bg-card); }
+#lowStockSplitBody .ls-col-title { font-size: 0.82rem; font-weight: 800; letter-spacing: 0.3px; color: var(--accent); margin: 0 0 10px; }
+body.dark-theme #lowStockSplitBody .ls-col-title { color: #a5b4fc !important; }
+
+#lowStockSplitBody .ls-section + .ls-section { margin-top: 12px; }
+#lowStockSplitBody .ls-section-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.74rem; font-weight: 800; padding: 5px 10px; border-radius: 8px; margin-bottom: 6px; }
+#lowStockSplitBody .ls-section-title.low { background: #fef3c7; color: #b45309; }
+#lowStockSplitBody .ls-section-title.out { background: #fee2e2; color: #b91c1c; }
+body.dark-theme #lowStockSplitBody .ls-section-title.low { background: #3a2a0a; color: #fcd34d; }
+body.dark-theme #lowStockSplitBody .ls-section-title.out { background: #4c1d1d; color: #fca5a5; }
+#lowStockSplitBody .ls-count { font-weight: 800; opacity: 0.85; }
+
+#lowStockSplitBody .ls-list { max-height: 200px; overflow-y: auto; padding-right: 2px; }
+#lowStockSplitBody .ls-row { display: flex; align-items: center; gap: 10px; padding: 8px 6px; border-bottom: 1px solid var(--border-color); border-radius: 10px; cursor: pointer; transition: background 0.15s; }
+#lowStockSplitBody .ls-row:last-child { border-bottom: 0; }
+#lowStockSplitBody .ls-row:hover { background: var(--hover-bg); }
+#lowStockSplitBody .ls-ico { width: 32px; height: 32px; border-radius: 10px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 0.8rem; }
+#lowStockSplitBody .ls-ico.low { background: rgba(245,158,11,0.15); color: #d97706; }
+#lowStockSplitBody .ls-ico.out { background: rgba(239,68,68,0.14); color: #dc2626; }
+#lowStockSplitBody .ls-main { flex: 1; min-width: 0; font-size: 0.84rem; color: var(--text-primary); line-height: 1.3; }
+#lowStockSplitBody .ls-main strong { font-weight: 700; word-break: break-word; }
+#lowStockSplitBody .ls-brand { color: var(--text-light); margin-left: 4px; font-size: 0.78rem; }
+#lowStockSplitBody .ls-sub { display: block; font-size: 0.72rem; color: var(--text-light); margin-top: 1px; }
+#lowStockSplitBody .ls-qty { flex-shrink: 0; min-width: 34px; text-align: center; font-weight: 800; font-size: 0.8rem; padding: 3px 11px; border-radius: 999px; }
+#lowStockSplitBody .ls-qty.low { background: #fef3c7; color: #b45309; }
+#lowStockSplitBody .ls-qty.out { background: #fee2e2; color: #dc2626; }
+body.dark-theme #lowStockSplitBody .ls-qty.low { background: #3a2a0a; color: #fcd34d; }
+body.dark-theme #lowStockSplitBody .ls-qty.out { background: #4c1d1d; color: #fca5a5; }
+#lowStockSplitBody .ls-none { text-align: center; color: var(--text-light); font-size: 0.78rem; padding: 10px 0; }
+
+#lowStockSplitRoot .ls-nomatch { display: none; text-align: center; color: var(--text-light); font-size: 0.85rem; padding: 18px 0; }
+#lowStockSplitRoot .ls-nomatch.show { display: block; }
+#lowStockSplitRoot .ls-loading { text-align: center; color: var(--text-light); padding: 28px 0; font-size: 0.85rem; }
+#lowStockSplitBody .ls-error { text-align: center; color: #dc2626; font-size: 0.82rem; padding: 18px 0; }
+#lowStockSplitBody .ls-retry { margin-left: 8px; border: 0; background: var(--grad-primary); color: #fff; font-weight: 700; font-size: 0.74rem; padding: 4px 12px; border-radius: 999px; cursor: pointer; }
+</style>
+
 <div id="lowStockSplitRoot"
      data-category="{{ low_stock_category or 'all' }}"
      data-currency="{{ settings.currency_symbol if settings else '₵' }}"
@@ -13,21 +86,36 @@
      data-label-batch-level="{{ t('products.low_stock.batch_level') }}"
      data-label-product-level="{{ t('products.low_stock.product_level') }}"
      data-label-none="{{ t('products.low_stock.none') }}"
-     class="bg-white rounded-xl shadow-md p-4 mb-4">
-    <div class="flex items-center justify-between mb-3">
-        <h2 class="text-base md:text-xl font-semibold">⚠️ {{ t('products.low_stock.title') }}</h2>
-        <span class="text-xs text-gray-400" id="lowStockSplitSubtitle">Loading…</span>
+     class="ox-panel">
+
+    <div class="ls-head">
+        <div class="ls-title">
+            <span class="ls-title-icon"><i class="fas fa-exclamation-triangle"></i></span>
+            {{ t('products.low_stock.title') }}
+        </div>
+        <div class="ls-meta">
+            <span class="ls-chip danger" id="lowStockVisibleCount" style="display:none;">0</span>
+            <span class="ls-chip" id="lowStockSplitSubtitle">Loading…</span>
+        </div>
     </div>
+
+    <div class="ls-search">
+        <i class="fas fa-search"></i>
+        <input type="search" id="lowStockSearch" placeholder="Search low-stock items (name, brand, category, batch #)…" autocomplete="off" aria-label="Search low stock">
+        <button type="button" class="ls-clear" id="lowStockSearchClear" aria-label="Clear search"><i class="fas fa-times"></i></button>
+    </div>
+
     <div id="lowStockSplitBody">
-        <div class="text-center text-gray-400 py-6 text-sm">Loading…</div>
+        <div class="ls-loading">Loading…</div>
     </div>
+    <div class="ls-nomatch" id="lowStockNoMatch">No items match your search</div>
 </div>
 
 <script src="{{ url_for('static', filename='js/low_stock_split.js') }}"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function () {
-        const root = document.getElementById('lowStockSplitRoot');
-        if (root) {
+        var root = document.getElementById('lowStockSplitRoot');
+        if (root && window.LowStockSplit) {
             LowStockSplit.init({
                 rootId: 'lowStockSplitRoot',
                 category: root.dataset.category || 'all'

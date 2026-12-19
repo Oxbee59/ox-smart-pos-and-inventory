@@ -4,7 +4,9 @@ User settings service.
 
 - Creates user_settings table on first run (SQLite + PostgreSQL aware).
 - Adds new columns idempotently to existing tables.
-- Supports: low_stock_threshold, font_size, font_family.
+- Supports: theme (auto / system / light / dark), low_stock_threshold,
+  font_size, font_family, font_weight.
+- "auto" = light 6am-6pm, dark at night (resolved in the browser from the phone clock).
 """
 
 from database.db import get_connection
@@ -14,7 +16,7 @@ from database.db import get_connection
 #  Canonical defaults
 # ------------------------------------------------------------
 DEFAULT_SETTINGS = {
-    'theme':               'light',
+    'theme':               'auto',
     'currency_symbol':     '₵',
     'currency_code':       'GHS',
     'language':            'en',
@@ -23,6 +25,7 @@ DEFAULT_SETTINGS = {
     'low_stock_threshold': 10,
     'font_size':           'medium',
     'font_family':         'system',
+    'font_weight':         'regular',
 }
 
 ALLOWED_FIELDS = list(DEFAULT_SETTINGS.keys())
@@ -30,8 +33,13 @@ ALLOWED_FIELDS = list(DEFAULT_SETTINGS.keys())
 LOW_STOCK_MIN = 1
 LOW_STOCK_MAX = 500
 
+VALID_THEMES        = {'auto', 'system', 'light', 'dark'}
 VALID_FONT_SIZES    = {'small', 'medium', 'large', 'xlarge'}
-VALID_FONT_FAMILIES = {'system', 'humanist', 'serif', 'mono', 'rounded'}
+VALID_FONT_FAMILIES = {
+    'system', 'humanist', 'serif', 'mono', 'rounded',
+    'inter', 'roboto', 'nunito', 'source', 'plex',
+}
+VALID_FONT_WEIGHTS  = {'regular', 'medium', 'bold'}
 
 
 # ------------------------------------------------------------
@@ -192,6 +200,9 @@ def ensure_settings_table():
     Idempotent:
       1. CREATE TABLE IF NOT EXISTS user_settings
       2. ALTER TABLE ADD COLUMN for any missing newer columns
+      3. ONE TIME, when the font_weight column is first added:
+         users still on the old default theme 'light' are moved to 'auto'
+         (light by day, dark at night). People who chose 'dark' keep it.
     Works on SQLite (local dev) and PostgreSQL (Render).
     """
     conn = get_connection()
@@ -203,7 +214,7 @@ def ensure_settings_table():
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS user_settings (
                     user_id              INTEGER PRIMARY KEY,
-                    theme                VARCHAR(20)  DEFAULT 'light',
+                    theme                VARCHAR(20)  DEFAULT 'auto',
                     currency_symbol      VARCHAR(10)  DEFAULT '₵',
                     currency_code        VARCHAR(10)  DEFAULT 'GHS',
                     language             VARCHAR(10)  DEFAULT 'en',
@@ -212,6 +223,7 @@ def ensure_settings_table():
                     low_stock_threshold  INTEGER      DEFAULT 10,
                     font_size            VARCHAR(20)  DEFAULT 'medium',
                     font_family          VARCHAR(40)  DEFAULT 'system',
+                    font_weight          VARCHAR(20)  DEFAULT 'regular',
                     updated_at           TIMESTAMP    DEFAULT CURRENT_TIMESTAMP
                 )
             """)
@@ -220,7 +232,7 @@ def ensure_settings_table():
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS user_settings (
                     user_id              INTEGER PRIMARY KEY,
-                    theme                TEXT DEFAULT 'light',
+                    theme                TEXT DEFAULT 'auto',
                     currency_symbol      TEXT DEFAULT '₵',
                     currency_code        TEXT DEFAULT 'GHS',
                     language             TEXT DEFAULT 'en',
@@ -229,6 +241,7 @@ def ensure_settings_table():
                     low_stock_threshold  INTEGER DEFAULT 10,
                     font_size            TEXT DEFAULT 'medium',
                     font_family          TEXT DEFAULT 'system',
+                    font_weight          TEXT DEFAULT 'regular',
                     updated_at           TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             """)
@@ -251,12 +264,23 @@ def ensure_settings_table():
             ('low_stock_threshold', 'INTEGER DEFAULT 10'),
             ('font_size',           "TEXT DEFAULT 'medium'" if not is_pg else "VARCHAR(20) DEFAULT 'medium'"),
             ('font_family',         "TEXT DEFAULT 'system'" if not is_pg else "VARCHAR(40) DEFAULT 'system'"),
+            ('font_weight',         "TEXT DEFAULT 'regular'" if not is_pg else "VARCHAR(20) DEFAULT 'regular'"),
         ]
         added = []
         for col_name, col_type in additions:
             if col_name.lower() not in cols:
                 cur.execute(f"ALTER TABLE user_settings ADD COLUMN {col_name} {col_type}")
                 added.append(col_name)
+
+        # One-time move from the old 'light' default to 'auto'
+        # (runs only on the boot where font_weight is first created).
+        if 'font_weight' in added:
+            try:
+                cur.execute("UPDATE user_settings SET theme = 'auto' WHERE theme = 'light' OR theme IS NULL")
+                print("✅ user_settings: theme 'light' -> 'auto' (one-time)")
+            except Exception as me:
+                print(f"⚠️ theme migration skipped: {me}")
+
         if added:
             conn.commit()
             print(f"✅ user_settings columns added: {', '.join(added)}")
@@ -290,6 +314,7 @@ def _row_to_dict(row):
         'low_stock_threshold': int(row[6]) if row[6] is not None else DEFAULT_SETTINGS['low_stock_threshold'],
         'font_size':           row[7] or DEFAULT_SETTINGS['font_size'],
         'font_family':         row[8] or DEFAULT_SETTINGS['font_family'],
+        'font_weight':         row[9] or DEFAULT_SETTINGS['font_weight'],
     }
 
 
@@ -311,8 +336,11 @@ def _normalize(settings):
         elif key == 'font_family':
             if val in VALID_FONT_FAMILIES:
                 clean[key] = val
+        elif key == 'font_weight':
+            if val in VALID_FONT_WEIGHTS:
+                clean[key] = val
         elif key == 'theme':
-            if val in ('light', 'dark'):
+            if val in VALID_THEMES:
                 clean[key] = val
         else:
             clean[key] = val
@@ -328,7 +356,7 @@ def get_user_settings(user_id):
     cursor.execute("""
         SELECT theme, currency_symbol, currency_code, language,
                date_format, timezone, low_stock_threshold,
-               font_size, font_family
+               font_size, font_family, font_weight
         FROM user_settings
         WHERE user_id = %s
     """, (user_id,))
@@ -357,8 +385,8 @@ def create_default_settings(user_id):
             INSERT INTO user_settings
                 (user_id, theme, currency_symbol, currency_code,
                  language, date_format, timezone,
-                 low_stock_threshold, font_size, font_family)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                 low_stock_threshold, font_size, font_family, font_weight)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """, (
             user_id,
             DEFAULT_SETTINGS['theme'],
@@ -370,6 +398,7 @@ def create_default_settings(user_id):
             DEFAULT_SETTINGS['low_stock_threshold'],
             DEFAULT_SETTINGS['font_size'],
             DEFAULT_SETTINGS['font_family'],
+            DEFAULT_SETTINGS['font_weight'],
         ))
         conn.commit()
     except Exception as e:
@@ -421,6 +450,7 @@ def get_date_format(user_id):      return get_user_settings(user_id).get('date_f
 def get_language(user_id):         return get_user_settings(user_id).get('language',        DEFAULT_SETTINGS['language'])
 def get_font_size(user_id):        return get_user_settings(user_id).get('font_size',       DEFAULT_SETTINGS['font_size'])
 def get_font_family(user_id):      return get_user_settings(user_id).get('font_family',     DEFAULT_SETTINGS['font_family'])
+def get_font_weight(user_id):      return get_user_settings(user_id).get('font_weight',     DEFAULT_SETTINGS['font_weight'])
 
 def get_low_stock_threshold(user_id):
     try:

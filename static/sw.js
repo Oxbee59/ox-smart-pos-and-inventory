@@ -8,13 +8,25 @@
 //    /static/js|css  → NETWORK-FIRST (dev edits appear immediately)
 //    icons/fonts/img → cache-first with background refresh
 //
-//  Bump CACHE_NAME whenever the SW logic itself changes; the activate
-//  handler deletes any cache whose name doesn't match, so old stale
-//  HTML can never be served after a version bump.
+//  UPDATE FLOW (works with base.html + update.html):
+//    1. You deploy a changed sw.js (bump CACHE_NAME below).
+//    2. The browser installs the new worker, but it WAITS
+//       (no skipWaiting on install any more).
+//    3. base.html sees the waiting worker → lights the sidebar dot,
+//       and shows the banner a minute later.
+//    4. User opens /update and taps "Update to latest version".
+//    5. update.html posts {type:'SKIP_WAITING'} → the worker below
+//       calls skipWaiting(), activates, deletes old caches, claims
+//       the page → update.html reloads into the new version.
+//
+//  First-ever install is unaffected: with no previous worker there
+//  is nothing to wait for, so it activates immediately.
+//
+//  ⚠️ Bump CACHE_NAME here AND the ?v= number in SW_URL in base.html
+//     whenever you want users to be offered an update.
 // ============================================================
 
-// ⚠️ INCREMENT ON EVERY SW LOGIC CHANGE
-const CACHE_NAME = 'oxsmart-v112';
+const CACHE_NAME = 'oxsmart-v10.2.0';
 
 const PRECACHE_ASSETS = [
   '/static/css/style.css',
@@ -40,6 +52,8 @@ const NEVER_CACHE_PREFIXES = ['/api/'];
 
 
 // ===== INSTALL =====
+// NOTE: no self.skipWaiting() here. The new worker waits until the
+// user approves it on the /update page (see the message handler).
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(cache => {
@@ -52,14 +66,14 @@ self.addEventListener('install', event => {
           )
         )
       );
-    }).then(() => self.skipWaiting())
+    })
   );
 });
 
 
 // ===== ACTIVATE =====
-// Deletes every cache that isn't the current CACHE_NAME. This is what
-// guarantees a version bump clears stale HTML on next page load.
+// Deletes every cache that isn't the current CACHE_NAME, then takes
+// control of all open pages.
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys().then(names =>
@@ -84,6 +98,9 @@ self.addEventListener('fetch', event => {
   // Only handle same-origin GETs
   if (req.method !== 'GET') return;
   if (url.origin !== location.origin) return;
+
+  // Never intercept the service worker script itself
+  if (url.pathname === '/sw.js') return;
 
   // ----- /api/ : pass through. On failure return a real JSON Response -----
   if (NEVER_CACHE_PREFIXES.some(p => url.pathname.startsWith(p))) {
@@ -122,8 +139,6 @@ self.addEventListener('fetch', event => {
   }
 
   // ----- HTML pages : network-first (so template edits appear immediately) -----
-  // This is the branch that was previously cache-first and caused
-  // base.html edits to be invisible until the SW was unregistered.
   const accept = req.headers.get('accept') || '';
   if (accept.includes('text/html')) {
     event.respondWith(
@@ -182,10 +197,17 @@ self.addEventListener('fetch', event => {
 });
 
 
-// ===== MESSAGE HANDLER – cache pages on demand =====
-// base.html sends type 'CACHE_ALL_PAGES' (older code may send 'CACHE_PAGES')
+// ===== MESSAGE HANDLER =====
+//  SKIP_WAITING     → sent by /update when the user approves the update
+//  CACHE_ALL_PAGES  → sent by base.html (older code may send CACHE_PAGES)
 self.addEventListener('message', event => {
   const type = event.data && event.data.type;
+
+  if (type === 'SKIP_WAITING') {
+    self.skipWaiting();
+    return;
+  }
+
   if (type !== 'CACHE_PAGES' && type !== 'CACHE_ALL_PAGES') return;
 
   const urls = event.data.urls || [];

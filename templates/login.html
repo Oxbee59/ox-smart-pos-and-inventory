@@ -1,285 +1,369 @@
 {% extends 'base.html' %}
+{% block title %}Sign in · OX Smart POS{% endblock %}
 
 {% block content %}
+<!-- All server-side strings for the script live here (no Jinja inside <script>) -->
+<div id="loginPageData"
+     data-offline-msg="{{ t('auth.offline_msg')|e }}"
+     data-logging-in="{{ t('auth.login_logging_in')|e }}"
+     data-clearing="{{ t('auth.login_clearing')|e }}"
+     data-success-loading="{{ t('auth.login_success_loading')|e }}"
+     data-err-failed="{{ t('auth.err_login_failed')|e }}"
+     style="display:none"></div>
+
+<script>
+    /* Auth page: hide the app chrome so the sign-in screen is clean */
+    document.body.classList.add('is-auth-page');
+</script>
+
 <!-- Offline banner -->
-<div id="offlineBanner" class="fixed top-0 left-0 w-full bg-red-500 text-white text-center py-2 z-50 hidden">
-    {{ t("auth.login_offline_banner") }}
+<div id="offlineBanner" class="lg-offline hidden">
+    <i class="fas fa-wifi"></i> {{ t("auth.login_offline_banner") }}
 </div>
 
-<div class="min-h-[80vh] flex items-center justify-center">
-    <div class="bg-white rounded-xl shadow-lg p-8 w-full max-w-md">
-        <div class="text-center mb-6">
-            <h2 class="text-3xl font-bold text-indigo-600">{{ t("auth.login_title") }}</h2>
-            <p class="text-gray-500 mt-1">{{ t("auth.login_subtitle") }}</p>
-        </div>
-        
-        <form id="loginForm">
-            <div class="mb-4">
-                <label class="block text-gray-700 text-sm font-bold mb-2">{{ t("auth.login_username") }}</label>
-                <input type="text" id="username" name="username" required autocomplete="off"
-                       class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+<div id="loginRoot">
+    <div class="lg-glow lg-glow-a"></div>
+    <div class="lg-glow lg-glow-b"></div>
+
+    <div class="lg-wrap">
+        <div class="lg-card">
+            <div class="lg-mark">OX<svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.4 10.2a2 2 0 0 0 2 1.5h7.4a2 2 0 0 0 1.9-1.4L20 8H6.2"/><circle cx="10" cy="19.5" r="1.2"/><circle cx="17" cy="19.5" r="1.2"/></svg></div>
+
+            <div class="lg-head">
+                <h2>{{ t("auth.login_title") }}</h2>
+                <p>{{ t("auth.login_subtitle") }}</p>
             </div>
-            <div class="mb-4">
-                <label class="block text-gray-700 text-sm font-bold mb-2">{{ t("auth.login_password") }}</label>
-                <input type="text" id="password" name="password" required autocomplete="off" class="masked-password"
-                       class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
-            </div>
-            <div class="mb-6">
-                <label class="flex items-center">
-                    <input type="checkbox" id="showPassword" class="mr-2">
-                    <span class="text-sm text-gray-600">{{ t("auth.show_password") }}</span>
+
+            <form id="loginForm" autocomplete="off">
+                <div class="lg-field">
+                    <label for="username">{{ t("auth.login_username") }}</label>
+                    <div class="lg-input">
+                        <i class="fas fa-user"></i>
+                        <input type="text" id="username" name="username" required autocomplete="off"
+                               autocapitalize="none" spellcheck="false">
+                    </div>
+                </div>
+
+                <div class="lg-field">
+                    <label for="password">{{ t("auth.login_password") }}</label>
+                    <div class="lg-input">
+                        <i class="fas fa-lock"></i>
+                        <!-- Kept as type=text + CSS masking so the Android keyboard never drops.
+                             The script falls back to type=password where CSS masking is unsupported. -->
+                        <input type="text" id="password" name="password" required autocomplete="off"
+                               autocapitalize="none" spellcheck="false" class="masked-password">
+                    </div>
+                </div>
+
+                <label class="lg-check" for="showPassword">
+                    <input type="checkbox" id="showPassword">
+                    <span>{{ t("auth.show_password") }}</span>
                 </label>
+
+                <button type="submit" id="loginBtn" class="lg-btn">
+                    <span>{{ t("auth.login_btn") }}</span> <i class="fas fa-arrow-right"></i>
+                </button>
+            </form>
+
+            <div class="lg-links">
+                <p>{{ t("auth.login_no_account") }}
+                    <a href="/signup">{{ t("auth.signup_link") }}</a>
+                </p>
+                <a href="/offline/" class="lg-back"><i class="fas fa-chevron-left"></i> Back to mode selection</a>
             </div>
-            <button type="submit" id="loginBtn" class="w-full bg-teal-500 hover:bg-teal-600 text-white font-bold py-2 px-4 rounded-lg transition">
-                {{ t("auth.login_btn") }}
-            </button>
-        </form>
-        
-        <div class="mt-6 text-center">
-            <p class="text-gray-600">{{ t("auth.login_no_account") }} 
-                <a href="/signup" class="text-indigo-600 hover:underline">{{ t("auth.signup_link") }}</a>
-            </p>
-            <div class="mt-4">
-                <a href="/offline/" class="text-xs text-gray-500 hover:text-indigo-600 underline">← Back to mode selection</a>
-            </div>
+        </div>
+
+        <div class="lg-foot">
+            <b>TOMFRIMP MOBICOM SOLUTIONS</b><br>
+            Developed by HUMMINGBIRD DIGITAL SOLUTIONS &copy; <span id="lgYear">2026</span>
         </div>
     </div>
 </div>
 
+<!-- Sign-in splash -->
 <div id="ox-login-splash">
     <div class="splash-spinner"></div>
     <div class="splash-logo">OX SMART</div>
     <div class="splash-msg" id="oxSplashMsg">Signing you in…</div>
 </div>
 
+<style>
+    /* ---- hide app chrome on the auth page ---- */
+    body.is-auth-page .sidebar,
+    body.is-auth-page .sidebar-overlay,
+    body.is-auth-page .topbar,
+    body.is-auth-page footer,
+    body.is-auth-page #ai-assistant-btn,
+    body.is-auth-page #ai-chat-window,
+    body.is-auth-page #ox-tracker-btn,
+    body.is-auth-page #ox-tracker-min { display: none !important; }
+
+    .masked-password { -webkit-text-security: disc; }
+
+    /* ---- full-screen auth layout ---- */
+    #loginRoot {
+        position: fixed; inset: 0; z-index: 60; overflow-y: auto;
+        display: flex; align-items: center; justify-content: center;
+        padding: 1.25rem;
+        padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+        background:
+            radial-gradient(60% 50% at 10% 0%, rgba(124, 92, 255, 0.22), transparent 70%),
+            radial-gradient(55% 45% at 100% 100%, rgba(6, 182, 212, 0.18), transparent 70%),
+            var(--bg-primary);
+    }
+    body.dark-theme #loginRoot {
+        background:
+            radial-gradient(60% 50% at 10% 0%, rgba(124, 92, 255, 0.3), transparent 70%),
+            radial-gradient(55% 45% at 100% 100%, rgba(6, 182, 212, 0.16), transparent 70%),
+            var(--bg-primary);
+    }
+    .lg-glow { position: absolute; border-radius: 50%; filter: blur(80px); pointer-events: none; opacity: 0.35; }
+    .lg-glow-a { width: 300px; height: 300px; background: #7c5cff; top: -110px; right: -80px; }
+    .lg-glow-b { width: 260px; height: 260px; background: #06b6d4; bottom: -110px; left: -70px; }
+
+    .lg-wrap { position: relative; width: 100%; max-width: 26rem; margin: auto; }
+    .lg-card {
+        position: relative; overflow: hidden;
+        background: var(--bg-card);
+        border: 1px solid var(--border-color);
+        border-radius: 1.5rem;
+        padding: 2.1rem 1.5rem 1.6rem;
+        box-shadow: 0 28px 70px var(--shadow-color);
+        animation: lgIn 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+    }
+    .lg-card::before {
+        content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px;
+        background: linear-gradient(90deg, #5b4df0, #7c5cff, #06b6d4);
+    }
+    @keyframes lgIn { from { opacity: 0; transform: translateY(18px) scale(0.97); } to { opacity: 1; transform: none; } }
+
+    .lg-mark {
+        width: 4rem; height: 4rem; margin: 0 auto 1rem; border-radius: 1.15rem;
+        background: linear-gradient(135deg, #5b4df0 0%, #7c5cff 55%, #06b6d4 100%);
+        display: flex; align-items: center; justify-content: center; gap: 2px;
+        color: #fff; font-weight: 900; font-size: 1.4rem; letter-spacing: -1px;
+        box-shadow: 0 12px 28px rgba(91, 77, 240, 0.45), inset 0 2px 6px rgba(255, 255, 255, 0.3);
+    }
+    .lg-mark svg { width: 0.95rem; height: 0.95rem; margin-top: -0.55rem; stroke: #fde68a; }
+
+    .lg-head { text-align: center; margin-bottom: 1.4rem; }
+    .lg-head h2 { font-family: inherit !important; font-size: 1.55rem; font-weight: 800; letter-spacing: -0.4px; color: var(--text-primary); }
+    .lg-head p { color: var(--text-secondary); font-size: 0.875rem; margin-top: 0.3rem; }
+
+    .lg-field { margin-bottom: 1rem; }
+    .lg-field label { font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 0.35rem; }
+    .lg-input { position: relative; }
+    .lg-input i { position: absolute; left: 0.95rem; top: 50%; transform: translateY(-50%); color: var(--text-light); font-size: 0.9rem; pointer-events: none; }
+    .lg-input input {
+        padding: 0.8rem 0.9rem 0.8rem 2.6rem; border-radius: 0.85rem; font-size: 0.95rem;
+        background: var(--hover-bg); border: 1px solid transparent;
+    }
+    .lg-input input:focus { background: var(--input-bg); border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.18); }
+    @media (max-width: 640px) { .lg-input input { font-size: 16px; } } /* no iOS zoom */
+
+    .lg-check { display: flex; align-items: center; gap: 0.5rem; margin: 0.1rem 0 1.25rem; cursor: pointer; font-weight: 500; }
+    .lg-check input { width: 1rem; height: 1rem; accent-color: #5b4df0; }
+    .lg-check span { font-size: 0.82rem; color: var(--text-secondary); }
+
+    .lg-btn {
+        width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.6rem;
+        padding: 0.85rem 1rem; border: 0; border-radius: 0.95rem; cursor: pointer;
+        font-family: inherit; font-size: 0.98rem; font-weight: 800; color: #fff;
+        background: var(--grad-primary);
+        box-shadow: 0 10px 24px rgba(91, 77, 240, 0.4);
+        transition: filter 0.15s, transform 0.1s;
+    }
+    .lg-btn:hover { filter: brightness(1.07); }
+    .lg-btn:active { transform: scale(0.985); }
+    .lg-btn:disabled { opacity: 0.7; cursor: wait; }
+
+    .lg-links { margin-top: 1.25rem; text-align: center; font-size: 0.85rem; color: var(--text-secondary); }
+    .lg-links a { color: var(--accent); font-weight: 700; text-decoration: none; }
+    .lg-links a:hover { text-decoration: underline; }
+    .lg-back { display: inline-flex; align-items: center; gap: 0.35rem; margin-top: 0.75rem; font-size: 0.74rem !important; font-weight: 600 !important; color: var(--text-light) !important; }
+    body.dark-theme .lg-links a { color: #a5b4fc; }
+
+    .lg-foot { text-align: center; margin-top: 1.1rem; font-size: 0.64rem; letter-spacing: 0.04em; line-height: 1.55; color: var(--text-light); }
+    .lg-foot b { color: var(--text-secondary); }
+
+    .lg-offline {
+        position: fixed; top: 0; left: 0; right: 0; z-index: 70;
+        padding: calc(0.55rem + env(safe-area-inset-top, 0px)) 1rem 0.55rem;
+        background: #dc2626; color: #fff; text-align: center; font-size: 0.82rem; font-weight: 600;
+    }
+    .lg-offline.hidden { display: none; }
+
+    /* ---- sign-in splash ---- */
+    #ox-login-splash {
+        position: fixed; inset: 0; z-index: 99999;
+        background: radial-gradient(120% 80% at 50% 0%, #1b2a7a 0%, #0a1240 55%, #060b24 100%);
+        display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 1.5rem;
+        visibility: hidden; opacity: 0; pointer-events: none;
+        transition: opacity 0.25s ease, visibility 0.25s ease;
+    }
+    #ox-login-splash.show { visibility: visible; opacity: 1; pointer-events: auto; }
+    #ox-login-splash .splash-spinner {
+        width: 4rem; height: 4rem; border-radius: 50%;
+        border: 4px solid rgba(124, 92, 255, 0.25); border-top-color: #7c5cff; border-right-color: #06b6d4;
+        animation: oxSplashSpin 0.9s linear infinite;
+    }
+    #ox-login-splash .splash-logo { color: #fff; font-size: 1.6rem; font-weight: 800; letter-spacing: 2px; }
+    #ox-login-splash .splash-msg { color: #aebbe8; font-size: 0.9rem; font-weight: 500; }
+    @keyframes oxSplashSpin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .lg-card { animation: none; } }
+</style>
+
 <script>
+    var LG = (document.getElementById('loginPageData') || {}).dataset || {};
+
     // ============================================================
-    //  CLEAR ALL BROWSER DATA (localStorage, sessionStorage, IndexedDB, caches)
+    //  SIGN-IN SPLASH
     // ============================================================
     function showLoginSplash(msg) {
-        const s = document.getElementById('ox-login-splash');
+        var s = document.getElementById('ox-login-splash');
         if (!s) return;
-        const m = document.getElementById('oxSplashMsg');
+        var m = document.getElementById('oxSplashMsg');
         if (m) m.textContent = msg || 'Signing you in\u2026';
         s.classList.add('show');
     }
     function hideLoginSplash() {
-        const s = document.getElementById('ox-login-splash');
+        var s = document.getElementById('ox-login-splash');
         if (s) s.classList.remove('show');
     }
 
+    // ============================================================
+    //  CLEAR ALL BROWSER DATA (localStorage, sessionStorage, IndexedDB, caches)
+    // ============================================================
     async function clearAllBrowserData() {
-        console.log('🧹 Clearing all browser data...');
-        
-        // 1. Clear localStorage
-        try {
-            const keysToPreserve = []; // Preserve nothing on login
-            Object.keys(localStorage).forEach(key => {
-                if (!keysToPreserve.includes(key)) {
-                    localStorage.removeItem(key);
-                }
-            });
-            console.log('✅ localStorage cleared');
-        } catch(e) { console.warn('localStorage clear failed:', e); }
-        
-        // 2. Clear sessionStorage
-        try {
-            sessionStorage.clear();
-            console.log('✅ sessionStorage cleared');
-        } catch(e) { console.warn('sessionStorage clear failed:', e); }
-        
-        // 3. Clear IndexedDB databases
-        const dbNames = [
-            'OxSmartOfflineDB',
-            'OfflineSalesDB',
-            'SalesDB',
-            'offlineDB',
-            'PendingDB',
-            'ImportQueueDB',
-            'DexieDB'
-        ];
-        for (const dbName of dbNames) {
-            try {
-                const deleteRequest = indexedDB.deleteDatabase(dbName);
-                deleteRequest.onsuccess = () => console.log(`✅ Deleted IndexedDB: ${dbName}`);
-                deleteRequest.onerror = () => console.warn(`⚠️ Failed to delete: ${dbName}`);
-            } catch(e) {}
-        }
-        
-        // 4. Clear browser caches
+        try { Object.keys(localStorage).forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
+        try { sessionStorage.clear(); } catch (e) {}
+
+        var dbNames = ['OxSmartOfflineDB', 'OfflineSalesDB', 'SalesDB', 'offlineDB', 'PendingDB', 'ImportQueueDB', 'DexieDB'];
+        dbNames.forEach(function (n) { try { indexedDB.deleteDatabase(n); } catch (e) {} });
+
         if ('caches' in window) {
             try {
-                const cacheNames = await caches.keys();
-                await Promise.all(cacheNames.map(name => caches.delete(name)));
-                console.log(`✅ Cleared ${cacheNames.length} caches`);
-            } catch(e) { console.warn('Cache clear failed:', e); }
+                var names = await caches.keys();
+                await Promise.all(names.map(function (n) { return caches.delete(n); }));
+            } catch (e) {}
         }
-        
-        console.log('🎉 All browser data cleared');
     }
 
     // ============================================================
-    //  SMART SESSION CHECK – redirect if valid, otherwise clear stale
+    //  SMART SESSION CHECK: clear stale local sessions
     // ============================================================
-    (function() {
-        // Skip session check if we just logged out (prevents stale session ghost)
+    (function () {
         try {
-            var _qs = new URLSearchParams(window.location.search);
-            if (_qs.get('logged_out') === '1') {
-                localStorage.removeItem('ox_user');
-                localStorage.removeItem('ox_api_token');
-                localStorage.removeItem('ox_shell_user');
-                localStorage.removeItem('pin_unlocked');
-                console.log('[login] fresh logout — session check skipped');
+            var qs = new URLSearchParams(window.location.search);
+            if (qs.get('logged_out') === '1') {
+                ['ox_user', 'ox_api_token', 'ox_shell_user', 'pin_unlocked'].forEach(function (k) { localStorage.removeItem(k); });
                 return;
             }
         } catch (e) {}
-        const storedUser = localStorage.getItem('ox_user');
-        if (storedUser) {
-            try {
-                const session = JSON.parse(storedUser);
-                const isExpired = session.expiresAt && Date.now() >= session.expiresAt;
-                
-                // If online, verify with server
-                if (navigator.onLine) {
-                    fetch('/api/auth/check', { credentials: 'include' })
-                        .then(res => res.json())
-                        .then(data => {
-                            if (data.logged_in) { 
-                                if (document.activeElement && (document.activeElement.tagName === "INPUT" || document.activeElement.tagName === "TEXTAREA")) { 
-                                    console.log("Typing detected, skipping redirect"); 
-                                    return; 
-                                }
-                                // Server says we're logged in – redirect
-                                console.log('Blocked redirect to home');
-                            } else {
-                                // Server says not logged in – clear stale session
-                                localStorage.removeItem('ox_user');
-                                localStorage.removeItem('pin_unlocked');
-                                console.log("Session invalid, ignoring reload.");
-                            }
-                        })
-                        .catch(() => {
-                            if (!isExpired) {
-                                console.log('Blocked redirect to home');
-                            } else {
-                                localStorage.removeItem('ox_user');
-                            }
-                        });
-                } else {
-                    if (!isExpired) {
-                        console.log('Blocked redirect to home');
-                    } else {
-                        localStorage.removeItem('ox_user');
-                    }
-                }
-            } catch (e) {
+
+        var stored = null;
+        try { stored = localStorage.getItem('ox_user'); } catch (e) {}
+        if (!stored) return;
+        try {
+            var s = JSON.parse(stored);
+            var expired = s.expiresAt && Date.now() >= s.expiresAt;
+            if (navigator.onLine) {
+                fetch('/api/auth/check', { credentials: 'include' })
+                    .then(function (r) { return r.json(); })
+                    .then(function (d) {
+                        if (!d.logged_in) {
+                            localStorage.removeItem('ox_user');
+                            localStorage.removeItem('pin_unlocked');
+                        }
+                    })
+                    .catch(function () { if (expired) localStorage.removeItem('ox_user'); });
+            } else if (expired) {
                 localStorage.removeItem('ox_user');
             }
-        }
+        } catch (e) { try { localStorage.removeItem('ox_user'); } catch (_) {} }
     })();
 
     // ============================================================
     //  OFFLINE BANNER
     // ============================================================
     function updateOfflineBanner() {
-        var banner = document.getElementById('offlineBanner');
-        if (!banner) return;
-        if (!navigator.onLine) banner.classList.remove('hidden');
-        else banner.classList.add('hidden');
-        // NOTE: we no longer disable the button — the submit handler
-        // already blocks offline logins with an alert. Disabling/enabling
-        // was causing focus recalc + keyboard drop on Android WebView.
+        var b = document.getElementById('offlineBanner');
+        if (!b) return;
+        b.classList.toggle('hidden', navigator.onLine);
     }
     window.addEventListener('online', updateOfflineBanner);
     window.addEventListener('offline', updateOfflineBanner);
 
     // ============================================================
-    //  CLEAR FORM FIELDS
+    //  PASSWORD VISIBILITY
+    //  CSS masking keeps the Android keyboard open. Browsers without
+    //  -webkit-text-security (e.g. Firefox) get a real type=password.
     // ============================================================
-    function clearFormFields() {
-        document.querySelectorAll('#loginForm input[type="text"], #loginForm input[type="password"]').forEach(input => {
-            if (document.activeElement !== input) input.value = '';
-        });
-        var sp = document.getElementById('showPassword');
-        if (sp && document.activeElement !== sp) sp.checked = false;
-        var pw = document.getElementById('password');
-        if (pw && document.activeElement !== pw) {
-            pw.classList.add('masked-password');
-            var sp = document.getElementById('showPassword');
-            if (sp) sp.checked = false;
-        }
-    }
+    var passwordField = document.getElementById('password');
+    var showPasswordCheckbox = document.getElementById('showPassword');
+    var CSS_MASK_OK = !!(window.CSS && CSS.supports && CSS.supports('-webkit-text-security', 'disc'));
+    if (!CSS_MASK_OK) passwordField.type = 'password';
 
-    function forceClear() {
-        clearFormFields();
-        // NOTE: no setTimeout re-clears here.
-        // On Android WebView, setting input.value while it is focused
-        // closes the keyboard. Only clear once at page load.
-    }
+    showPasswordCheckbox.addEventListener('change', function () {
+        var show = showPasswordCheckbox.checked;
+        if (CSS_MASK_OK) passwordField.classList.toggle('masked-password', !show);
+        else passwordField.type = show ? 'text' : 'password';
+    });
 
-    document.addEventListener('DOMContentLoaded', function() {
-        forceClear();
+    document.addEventListener('DOMContentLoaded', function () {
         updateOfflineBanner();
+        var y = document.getElementById('lgYear');
+        if (y) y.textContent = new Date().getFullYear();
+        // Clear once at load only (clearing while focused would drop the Android keyboard)
+        document.querySelectorAll('#loginForm input[type="text"], #loginForm input[type="password"]').forEach(function (i) {
+            if (document.activeElement !== i) i.value = '';
+        });
     });
 
-    // REMOVED pageshow forceClear — it was causing the keyboard to close
-    // when the WebView resized on Android.
-
     // ============================================================
-    //  TOGGLE PASSWORD VISIBILITY
+    //  LOGIN SUBMIT (full data clear + 24h session)
     // ============================================================
-    const showPasswordCheckbox = document.getElementById('showPassword');
-    const passwordField = document.getElementById('password');
-    // KB_FIX: Toggle CSS class instead of input type to prevent keyboard drop
-    showPasswordCheckbox.addEventListener('change', () => {
-        if (showPasswordCheckbox.checked) {
-            passwordField.classList.remove('masked-password');
-        } else {
-            passwordField.classList.add('masked-password');
-        }
-    });
-    
-    // ============================================================
-    //  HANDLE LOGIN SUBMISSION (with full data clear + 24h expiry)
-    // ============================================================
-    const loginForm = document.getElementById('loginForm');
-    loginForm.addEventListener('submit', async (e) => {
+    var loginForm = document.getElementById('loginForm');
+    loginForm.addEventListener('submit', async function (e) {
         e.preventDefault();
         if (!navigator.onLine) {
-            alert('{{ t("auth.offline_msg") }}');
+            alert(LG.offlineMsg || 'You are offline.');
             return;
         }
-        const username = document.getElementById('username').value.trim();
-        const password = document.getElementById('password').value;
-        
-        // Show loading state
-        const loginBtn = document.getElementById('loginBtn');
-        const originalText = loginBtn.textContent;
+        var username = document.getElementById('username').value.trim();
+        var password = document.getElementById('password').value;
+
+        var loginBtn = document.getElementById('loginBtn');
+        var originalHtml = loginBtn.innerHTML;
         loginBtn.disabled = true;
-        loginBtn.textContent = '{{ t("auth.login_logging_in") }}';
+        loginBtn.innerHTML = '<span>' + (LG.loggingIn || 'Signing in…') + '</span>';
         showLoginSplash('Signing you in\u2026');
-        
+
+        function reset() {
+            hideLoginSplash();
+            loginBtn.disabled = false;
+            loginBtn.innerHTML = originalHtml;
+        }
+
         try {
-            const response = await fetch('/api/auth/login', {
+            var response = await fetch('/api/auth/login', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                credentials: 'include',  // ✅ Ensure cookies are sent
-                body: JSON.stringify({ username, password })
+                credentials: 'include',
+                body: JSON.stringify({ username: username, password: password })
             });
             if (!response.ok) {
-                const data = await response.json();
-                throw new Error(data.error || 'Login failed');
+                var errData = {};
+                try { errData = await response.json(); } catch (_) {}
+                throw new Error(errData.error || 'Login failed');
             }
-            const data = await response.json();
+            var data = await response.json();
             if (data.success) {
-                // ✅ CLEAR ALL OLD BROWSER DATA FIRST
-                loginBtn.textContent = '{{ t("auth.login_clearing") }}';
+                loginBtn.innerHTML = '<span>' + (LG.clearing || 'Clearing old data…') + '</span>';
                 showLoginSplash('Clearing old data\u2026');
                 await clearAllBrowserData();
-                
-                // ✅ Store NEW session with 24-hour expiry
-                const session = {
+
+                var session = {
                     username: data.user.username,
                     role: data.user.role,
                     id: data.user.id,
@@ -287,53 +371,19 @@
                     expiresAt: Date.now() + 24 * 60 * 60 * 1000
                 };
                 localStorage.setItem('ox_user', JSON.stringify(session));
-                console.log('✅ New session stored for:', data.user.username);
-                
-                // ✅ Redirect with cache-buster to force fresh page load
-                loginBtn.textContent = '{{ t("auth.login_success_loading") }}';
+
+                loginBtn.innerHTML = '<span>' + (LG.successLoading || 'Loading…') + '</span>';
                 showLoginSplash('Loading your workspace\u2026');
                 window.location.href = '/?_t=' + Date.now();
             } else {
-                hideLoginSplash();
+                reset();
                 alert('Login failed: ' + data.error);
-                loginBtn.disabled = false;
-                loginBtn.textContent = originalText;
             }
         } catch (error) {
             console.error('Login error:', error);
-            hideLoginSplash();
-            alert('{{ t("auth.err_login_failed") }}');
-            loginBtn.disabled = false;
-            loginBtn.textContent = originalText;
+            reset();
+            alert(LG.errFailed || 'Login failed. Please try again.');
         }
     });
 </script>
-<style>
-.masked-password { -webkit-text-security: disc; }
-#ox-login-splash {
-    position: fixed; inset: 0;
-    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-    display: flex; align-items: center; justify-content: center;
-    flex-direction: column; gap: 24px;
-    z-index: 99999;
-    visibility: hidden; opacity: 0;
-    transition: opacity 0.25s ease, visibility 0.25s ease;
-    pointer-events: none;
-}
-#ox-login-splash.show { visibility: visible; opacity: 1; pointer-events: auto; }
-#ox-login-splash .splash-spinner {
-    width: 64px; height: 64px;
-    border: 4px solid rgba(99, 102, 241, 0.25);
-    border-top-color: #6366f1;
-    border-radius: 50%;
-    animation: oxSplashSpin 0.9s linear infinite;
-}
-#ox-login-splash .splash-logo {
-    color: #a5b4fc; font-size: 1.6rem; font-weight: 800; letter-spacing: 2px;
-}
-#ox-login-splash .splash-msg {
-    color: #cbd5e1; font-size: 0.9rem; font-weight: 500;
-}
-@keyframes oxSplashSpin { to { transform: rotate(360deg); } }
-</style>
 {% endblock %}

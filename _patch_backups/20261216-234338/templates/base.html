@@ -1,0 +1,2462 @@
+<!DOCTYPE html>
+<html lang="{{ settings.language if settings else 'en' }}"
+      data-theme="{{ settings.theme if settings else 'light' }}"
+      data-font-size="{{ settings.font_size if settings else 'medium' }}"
+      data-font-family="{{ settings.font_family if settings else 'system' }}"
+      data-low-stock="{{ (settings.low_stock_threshold if settings else 10) }}"
+      data-acc-label="{{ (app_settings.accessory_label if app_settings and app_settings.accessory_label else 'Accessories') }}"
+      data-scr-label="{{ (app_settings.screen_label if app_settings and app_settings.screen_label else 'Screens') }}"
+      data-i18n='{{ i18n_dict|tojson }}'>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>{% block title %}OX Smart POS{% endblock %}</title>
+
+    <script src="{{ url_for('static', filename='js/env.js') }}"></script>
+
+    <script>
+        window.APP_SETTINGS = {
+            theme:             '{{ (settings.theme if settings else "light")|e }}',
+            currencySymbol:    '{{ (settings.currency_symbol if settings else "₵")|e }}',
+            currencyCode:      '{{ (settings.currency_code if settings else "GHS")|e }}',
+            dateFormat:        '{{ (settings.date_format if settings else "DD/MM/YYYY")|e }}',
+            language:          '{{ (settings.language if settings else "en")|e }}',
+            fontSize:          '{{ (settings.font_size if settings else "medium")|e }}',
+            fontFamily:        '{{ (settings.font_family if settings else "system")|e }}',
+            lowStockThreshold: parseInt(document.documentElement.getAttribute('data-low-stock'), 10) || 10
+        };
+        try { window.OX_I18N = JSON.parse(document.documentElement.getAttribute('data-i18n') || '{}'); }
+        catch (e) { window.OX_I18N = {}; }
+        window.OX_LANG = '{{ current_language|e }}';
+        window.t = function (key, params) {
+            let s = (window.OX_I18N && window.OX_I18N[key]) || key;
+            if (params && typeof s === 'string') {
+                for (const k in params) s = s.replace(new RegExp('\\{' + k + '\\}', 'g'), params[k]);
+            }
+            return s;
+        };
+        window.applyAppTheme = function (theme) {
+            document.documentElement.setAttribute('data-theme', theme);
+            if (theme === 'dark') {
+                document.body.classList.add('dark-theme');
+                document.body.classList.remove('light-theme');
+            } else {
+                document.body.classList.add('light-theme');
+                document.body.classList.remove('dark-theme');
+            }
+        };
+        window.applyAppTypography = function (size, family) {
+            if (size)   document.documentElement.setAttribute('data-font-size', size);
+            if (family) document.documentElement.setAttribute('data-font-family', family);
+        };
+        window.applyAppTypography(window.APP_SETTINGS.fontSize, window.APP_SETTINGS.fontFamily);
+        document.addEventListener('DOMContentLoaded', function () {
+            window.applyAppTheme(window.APP_SETTINGS.theme);
+        });
+    </script>
+
+    <link rel="manifest" href="/static/manifest.json">
+    <meta name="theme-color" content="#0a1240">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/tailwind.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/all.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+
+    <script src="https://cdn.jsdelivr.net/npm/dexie@3.2.4/dist/dexie.min.js"></script>
+    <script src="{{ url_for('static', filename='js/db.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/sync.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/data/remote.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/data/local.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/data/provider.js') }}"></script>
+
+    <!-- Service worker registration now lives in the PWA UPDATE SYSTEM script near the end of <body>. -->
+
+<script>
+window.CAT_LABELS = (function() {
+  var al = document.documentElement.getAttribute('data-acc-label') || 'Accessories';
+  var sl = document.documentElement.getAttribute('data-scr-label') || 'Screens';
+  function sing(w) {
+    if (/ies$/i.test(w)) return w.replace(/ies$/i, 'y');
+    if (/s$/i.test(w) && !/ss$/i.test(w)) return w.slice(0, -1);
+    return w;
+  }
+  return { al: al, sl: sl, alSing: sing(al), slSing: sing(sl) };
+})();
+</script>
+
+<script>
+window.addEventListener('load', function() { document.body.classList.add('app-loaded'); });
+</script>
+</head>
+<body>
+
+<div id="global-boot-loader">
+    <div class="bl-spin"></div>
+    <div class="bl-text">Loading System...</div>
+</div>
+<script>
+    window.addEventListener('load', function() {
+        setTimeout(function() {
+            var l = document.getElementById('global-boot-loader');
+            if (l) { l.style.opacity = '0'; l.style.transition = 'opacity 0.3s ease'; setTimeout(function() { l.remove(); }, 300); }
+        }, 500);
+    });
+</script>
+
+
+<!-- PWA UPDATE BANNER -->
+<div id="pwa-update-banner" role="alert" aria-live="polite">
+    <span class="pwa-ub-icon">✨</span>
+    <div class="pwa-ub-text">
+        <p class="pwa-ub-title">Update available</p>
+        <p class="pwa-ub-sub">A new version of OX Smart POS is ready to install.</p>
+    </div>
+    <a href="/update" class="pwa-ub-cta">Update now</a>
+    <button type="button" class="pwa-ub-close" onclick="pwaDismissBanner()" aria-label="Dismiss">&times;</button>
+</div>
+
+<!-- PIN LOCK -->
+<div id="pinLockScreen">
+    <div class="pin-lock-box">
+        <h2>🔐 Unlock App</h2>
+        <p>Enter your 4‑digit PIN to continue</p>
+        <div class="pin-dots" id="pinDots">
+            <div class="pin-dot" data-index="0"></div>
+            <div class="pin-dot" data-index="1"></div>
+            <div class="pin-dot" data-index="2"></div>
+            <div class="pin-dot" data-index="3"></div>
+        </div>
+        <div class="pin-error" id="pinError"></div>
+        <div class="pin-keypad" id="pinKeypad">
+            <button class="pin-key" data-value="1">1</button>
+            <button class="pin-key" data-value="2">2</button>
+            <button class="pin-key" data-value="3">3</button>
+            <button class="pin-key" data-value="4">4</button>
+            <button class="pin-key" data-value="5">5</button>
+            <button class="pin-key" data-value="6">6</button>
+            <button class="pin-key" data-value="7">7</button>
+            <button class="pin-key" data-value="8">8</button>
+            <button class="pin-key" data-value="9">9</button>
+            <button class="pin-key clear" data-value="clear">⌫</button>
+            <button class="pin-key" data-value="0">0</button>
+            <button class="pin-key" data-value="enter">↵</button>
+        </div>
+    </div>
+</div>
+
+<!-- MAIN APP -->
+<div class="app-container">
+
+    <div id="sidebarOverlay" class="sidebar-overlay" onclick="closeSidebar()"></div>
+
+    <!-- ===================== SIDEBAR ===================== -->
+    <div id="sidebar" class="sidebar">
+        <button onclick="closeSidebar()" class="sidebar-close-btn" aria-label="Close sidebar">
+            <i class="fas fa-times"></i>
+        </button>
+
+        <div class="sidebar-brand sidebar-content">
+            <div class="brand-logo"><span class="brand-ox">OX</span><i class="fas fa-shopping-cart"></i></div>
+            <div class="brand-name">Smart POS</div>
+            <div class="brand-tag">Sell • Manage • Grow</div>
+            <div class="brand-biz">TOMFRIMP MOBICOM</div>
+        </div>
+
+        <nav class="sidebar-nav">
+            {% if current_user and current_user.role == 'admin' %}
+            <a href="/" class="nav-link">
+                <i class="fas fa-home"></i> {{ t('nav.dashboard') }}
+            </a>
+            {% endif %}
+            <a href="/sales" class="nav-link">
+                <i class="fas fa-cash-register"></i> {{ t('nav.sales_acc') }}
+            </a>
+            <a href="/products" class="nav-link">
+                <i class="fas fa-boxes"></i> {{ t('nav.products_acc') }}
+            </a>
+            <a href="/today-sales" class="nav-link">
+                <i class="fas fa-chart-line"></i> {{ t('nav.today_acc') }}
+            </a>
+            {% if current_user and current_user.role == 'admin' %}
+            <a href="/analytics" class="nav-link">
+                <i class="fas fa-chart-pie"></i> {{ t('nav.analytics') }}
+            </a>
+            <a href="/preview-data" class="nav-link">
+                <i class="fas fa-table"></i> <span>Excel Preview</span>
+            </a>
+            <a href="/archive" class="nav-link">
+                <i class="fas fa-archive"></i> {{ t('nav.archive') }}
+            </a>
+            {% endif %}
+
+            {% set _show_screen = (app_settings.show_screen_pages if app_settings else 1) %}
+            {% set _scr_label = (app_settings.screen_label if app_settings and app_settings.screen_label else t('nav.screens')) %}
+            {% if _show_screen %}
+            <div class="mt-2">
+                <div class="dropdown-toggle" onclick="toggleDropdown(this)">
+                    <span class="dd-label">
+                        <i class="fas fa-mobile-alt"></i> {{ _scr_label }}
+                    </span>
+                    <i class="fas fa-chevron-down"></i>
+                </div>
+                <div class="dropdown-menu">
+                    <a href="/sales/screens" class="nav-link">
+                        <i class="fas fa-cash-register"></i> {{ t('nav.sales_scr') }}
+                    </a>
+                    <a href="/products/screens" class="nav-link">
+                        <i class="fas fa-boxes"></i> {{ t('nav.products_scr') }}
+                    </a>
+                    <a href="/today-sales/screens" class="nav-link">
+                        <i class="fas fa-chart-line"></i> {{ t('nav.today_scr') }}
+                    </a>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if current_user and current_user.role == 'admin' %}
+            <div class="nav-divider"></div>
+            <div class="nav-section-label">Admin</div>
+            {% endif %}
+
+            {% if current_user %}
+            <a href="/claims" class="nav-link">
+                <i class="fas fa-clipboard-list"></i> {{ t('nav.claims') }}
+                <span class="nav-emoji">⚠️</span>
+            </a>
+            {% endif %}
+
+            {% if current_user and current_user.role == 'admin' %}
+            <a href="/logs" class="nav-link">
+                <i class="fas fa-history"></i> {{ t('nav.logs') }}
+                <span class="nav-emoji">📋</span>
+            </a>
+            <a href="/purchases" class="nav-link">
+                <i class="fas fa-shopping-cart"></i> {{ t('nav.purchases_acc') }}
+            </a>
+            <a href="/purchases/screens" class="nav-link">
+                <i class="fas fa-shopping-cart"></i> {{ t('nav.purchases_scr') }}
+            </a>
+            <a href="/inventory/import" target="_blank" onclick="if(window.oxShowOpening) window.oxShowOpening();" class="nav-link">
+                <i class="fas fa-file-import"></i> {{ t('nav.import') }}
+            </a>
+            <a href="/admin/users" class="nav-link">
+                <i class="fas fa-users-cog"></i> {{ t('nav.users') }}
+            </a>
+            {% endif %}
+
+            {% if current_user %}
+            <div class="nav-divider"></div>
+            <a href="/settings" onclick="if(window.oxShowOpening) window.oxShowOpening();" class="nav-link settings-link">
+                <i class="fas fa-cog"></i> {{ t('nav.settings') }}
+            </a>
+            <a href="/offline/?autologin=1" class="nav-link settings-link">
+                <i class="fas fa-mobile-alt"></i> {{ t('nav.offline') }}
+            </a>
+            {% endif %}
+        </nav>
+
+        {% if current_user %}
+        <div class="sidebar-tools">
+            <span id="pending-badge" style="display:none;"></span>
+            <button id="installAppBtn" class="sb-btn install hidden">
+                <i class="fas fa-download"></i> {{ t('nav.install_app') }}
+            </button>
+            <button onclick="clearOfflineData()" class="sb-btn clear">
+                <i class="fas fa-trash"></i> {{ t('nav.clear_offline') }}
+            </button>
+            <button onclick="openCalculator(event)" class="sb-btn calc">🧮 Calculator</button>
+            <button onclick="logout()" class="sb-btn logout">
+                <i class="fas fa-sign-out-alt"></i> {{ t('nav.logout') }}
+            </button>
+            <a href="/update" id="check-updates-link" class="sb-btn update">
+                <i class="fas fa-sync-alt"></i> <span id="check-updates-label">Check for updates</span>
+                <span id="update-dot" aria-hidden="true"></span>
+            </a>
+            <a href="#" id="forceRefreshBtn" onclick="forceSystemRefresh(event)" class="sb-btn refresh">
+                <span>🔄</span> <span>Refresh System</span>
+            </a>
+        </div>
+
+        <div class="sidebar-promo">
+            <i class="fas fa-handshake"></i>
+            <p>Together for<br><b>a Smarter Business</b></p>
+        </div>
+
+        <div class="sidebar-user">
+            <div class="avatar">{{ current_user.username[:1] }}</div>
+            <div style="min-width:0;">
+                <div class="su-name">
+                    <span class="truncate">{{ current_user.username }}</span>
+                    {% if current_user.username.lower() == 'oxbee' %}
+                    <span class="sysadmin-badge">⭐ Sys Admin</span>
+                    {% endif %}
+                    {% if current_user.username.lower() != 'oxbee' and current_user.role == 'admin' %}
+                    <span class="protected-badge">Admin</span>
+                    {% endif %}
+                </div>
+                <div class="su-role">{% if current_user.username.lower() == 'oxbee' %}System Admin{% else %}{{ current_user.role }}{% endif %}</div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- ===================== CONTENT ===================== -->
+    <div class="main-content-wrapper">
+        {% if current_user %}
+        <div class="topbar">
+            <button class="hamburger-btn" onclick="toggleSidebar()" aria-label="Toggle sidebar">
+                <i class="fas fa-bars"></i>
+            </button>
+            <div class="topbar-brand">
+                <h1>OX Smart Inventory &amp; POS System</h1>
+                <div class="topbar-sub">Manage Inventory • Process Sales • Grow Your Business</div>
+            </div>
+            <div class="topbar-actions">
+                <div class="topbar-date" id="topbarDate">
+                    <i class="far fa-calendar-alt"></i>
+                    <div>
+                        <div class="td-day" id="topDay">--</div>
+                        <div class="td-time" id="topTime">--:--</div>
+                    </div>
+                </div>
+                <div class="online-status" id="onlineStatus">
+                    <span class="dot"></span><span class="txt" id="onlineText">Online</span>
+                </div>
+                <div class="notif-wrapper">
+                    <button class="notif-bell" id="notifBell" aria-label="Notifications" onclick="toggleNotifications(event)">
+                        <i class="fas fa-bell"></i>
+                        <span class="notif-badge" id="notifBadge">0</span>
+                    </button>
+                    <div class="notif-dropdown" id="notifDropdown" role="menu">
+                        <div class="notif-header">
+                            <div class="notif-header-title">
+                                🔔 Notifications
+                                <span class="count" id="notifCount">0</span>
+                            </div>
+                            <button class="notif-clear" onclick="Notifications.clearAll()">Clear all</button>
+                        </div>
+                        <div class="notif-list" id="notifList">
+                            <div class="notif-empty">
+                                <i class="fas fa-bell-slash"></i>
+                                <div>No notifications yet</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="topbar-user" aria-label="Logged in as {{ current_user.username }}">
+                    <div class="avatar">{{ current_user.username[:1] }}</div>
+                    <span class="tu-name">{{ current_user.username }}</span>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="main-content">
+            {% block content %}{% endblock %}
+        </div>
+
+        <footer>
+            <div class="px-2">
+                TOMFRIMP MOBICOM SOLUTIONS | HOME OF COMPUTER, PHONES, AND ACCESSORIES
+            </div>
+            <div class="mt-1">
+                Developed by HUMMNINGBIRD DIGITAL SOLUTIONS © <span id="footerYear">2026</span> - All Rights Reserved
+            </div>
+            <div class="mt-1">
+                <a href="/offline/?autologin=1">📶 Offline</a>
+                {% if current_user and current_user.username.lower() == 'oxbee' %}
+                <span class="ml-2 text-xs text-amber-500">⚙️ System Admin</span>
+                {% endif %}
+            </div>
+        </footer>
+    </div>
+</div>
+
+<!-- INSTALL PASSWORD MODAL -->
+<div id="installPasswordModal">
+    <div class="install-modal-box">
+        <h3 class="text-xl font-bold text-gray-800">🔐 Install App</h3>
+        <p class="text-sm text-gray-600 mt-1">Enter the installation password to proceed.</p>
+        <input type="password" id="installPasswordInput" placeholder="Enter password" autocomplete="off">
+        <div id="installErrorMsg" class="error-msg">Incorrect password. Please try again.</div>
+        <div class="btn-row">
+            <button class="cancel-btn" id="installCancelBtn">Cancel</button>
+            <button class="confirm-btn" id="installConfirmBtn">Install</button>
+        </div>
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/offline.js') }}"></script>
+<script>
+    (function () {
+        const e = window.OX_ENV || {};
+        console.log('[OX] env', {
+            isApk: !!e.isApk, isWeb: !!e.isWeb,
+            online: typeof e.isOnline === 'function' ? e.isOnline() : navigator.onLine,
+            useLocalDb: !!e.useLocalDb,
+        });
+    })();
+
+    function isAppMode() { return window.matchMedia('(display-mode: standalone)').matches; }
+
+    window.__oxBellSound = (function () {
+        var ctx = null;
+        function tone(freq, start, dur, gain) {
+            try {
+                var osc = ctx.createOscillator();
+                var g = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.value = freq;
+                g.gain.setValueAtTime(0, ctx.currentTime + start);
+                g.gain.linearRampToValueAtTime(gain, ctx.currentTime + start + 0.01);
+                g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + dur);
+                osc.connect(g).connect(ctx.destination);
+                osc.start(ctx.currentTime + start);
+                osc.stop(ctx.currentTime + start + dur);
+            } catch (e) {}
+        }
+        return function () {
+            try {
+                if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+                if (ctx.state === 'suspended') ctx.resume();
+                tone(880, 0, 0.12, 0.15);
+                tone(1175, 0.10, 0.18, 0.15);
+            } catch (e) {}
+        };
+    })();
+
+    const Notifications = (function () {
+        const STORAGE_KEY = 'ox_notifications_v1';
+        const items = [];
+        let nextId = 1;
+        let _lastNotifAt = 0;
+
+        function _save() {
+            try {
+                const toSave = items.map(n => ({ id: n.id, type: n.type, title: n.title, message: n.message, progress: n.progress, persistent: n.persistent, timestamp: n.timestamp }));
+                localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, savedAt: Date.now(), items: toSave }));
+            } catch (e) {}
+        }
+        function _load() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return;
+                const data = JSON.parse(raw);
+                if (!data || data.version !== 1 || !Array.isArray(data.items)) return;
+                const online = navigator.onLine;
+                const now = Date.now();
+                for (const n of data.items) {
+                    if (n.type === 'offline' && online) continue;
+                    if (n.type === 'online' && !online) continue;
+                    items.push({ id: n.id, type: n.type, title: n.title, message: n.message, progress: n.progress, persistent: n.persistent !== false, timestamp: n.timestamp || now, _timer: null });
+                }
+                for (const it of items) {
+                    const m = /^n_(\d+)_/.exec(it.id || '');
+                    if (m) nextId = Math.max(nextId, parseInt(m[1], 10) + 1);
+                }
+            } catch (e) {}
+        }
+        function purge() {
+            try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+            items.forEach(i => { if (i._timer) clearTimeout(i._timer); });
+            items.length = 0;
+            _refresh();
+        }
+        function _esc(s) {
+            return String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+        }
+        function _icon(type) {
+            switch (type) {
+                case 'success': return '<i class="fas fa-check-circle" style="color:#16a34a"></i>';
+                case 'warning': return '<i class="fas fa-exclamation-triangle" style="color:#f59e0b"></i>';
+                case 'error': return '<i class="fas fa-times-circle" style="color:#dc2626"></i>';
+                case 'progress': return '<i class="fas fa-sync-alt" style="color:#6366f1"></i>';
+                case 'offline': return '<i class="fas fa-wifi" style="color:#94a3b8"></i>';
+                case 'online': return '<i class="fas fa-wifi" style="color:#16a34a"></i>';
+                default: return '<i class="fas fa-info-circle" style="color:#4f46e5"></i>';
+            }
+        }
+        function _timeAgo(ts) {
+            const s = Math.floor((Date.now() - ts) / 1000);
+            if (s < 10) return 'just now';
+            if (s < 60) return s + 's ago';
+            const m = Math.floor(s / 60);
+            if (m < 60) return m + 'm ago';
+            const h = Math.floor(m / 60);
+            if (h < 24) return h + 'h ago';
+            return Math.floor(h / 24) + 'd ago';
+        }
+        var _lastHeadsUpAt = 0;
+        function showHeadsUp(id, type, title, message) {
+            // PHASE5 — phone-style slide-down heads-up. Rate-limited to
+            // max 1 per 2.5 s so bursts don't stack. Skips interim
+            // 'progress' states (they'd be noisy).
+            if (type === 'progress') return;
+            var now = Date.now();
+            if (now - _lastHeadsUpAt < 2500) return;
+            _lastHeadsUpAt = now;
+
+            var container = document.getElementById('ox-heads-up-container');
+            if (!container) return;
+
+            var existing = document.getElementById('hu-' + id);
+            if (existing) existing.remove();
+
+            var el = document.createElement('div');
+            el.className = 'ox-heads-up';
+            el.id = 'hu-' + id;
+
+            var icon = '\u2139\uFE0F';
+            if (type === 'success') icon = '\u2705';
+            if (type === 'warning') icon = '\u26A0\uFE0F';
+            if (type === 'error')   icon = '\u274C';
+
+            var _notifObjB = null;
+            try { _notifObjB = items.find(function(i){ return i.id === id; }); } catch (e) {}
+            var _actionHtmlB = '';
+            if (_notifObjB && _notifObjB.action && _notifObjB.action.callback) {
+                var _lblB = _notifObjB.action.label || 'Action';
+                var _cbB = _notifObjB.action.callback;
+                _actionHtmlB = '<div class="hu-actions"><button class="hu-action-btn" onclick="event.stopPropagation();' + _cbB + '">' + _lblB + '</button></div>';
+            }
+            el.innerHTML =
+                '<div class="hu-icon">' + icon + '</div>' +
+                '<div class="hu-content">' +
+                    '<div class="hu-title">' + _esc(title) + '</div>' +
+                    '<div class="hu-msg">' + _esc(message) + '</div>' +
+                    _actionHtmlB +
+                '</div>';
+
+            el.onclick = function() {
+                el.classList.add('dismissing');
+                setTimeout(function() { el.remove(); }, 300);
+                try { if (typeof toggleNotifications === 'function') toggleNotifications(); } catch (e) {}
+            };
+
+            container.appendChild(el);
+            setTimeout(function() {
+                if (el.parentNode) {
+                    el.classList.add('dismissing');
+                    setTimeout(function() { el.remove(); }, 300);
+                }
+            }, 4000);
+        }
+
+        function _renderBadge() {
+            const badge = document.getElementById('notifBadge');
+            const countEl = document.getElementById('notifCount');
+            const total = items.length;
+            if (badge) { if (total > 0) { badge.textContent = total > 99 ? '99+' : total; badge.style.display = 'flex'; } else badge.style.display = 'none'; }
+            if (countEl) countEl.textContent = total;
+        }
+        function _renderList() {
+            const list = document.getElementById('notifList');
+            if (!list) return;
+            if (items.length === 0) { list.innerHTML = `<div class="notif-empty"><i class="fas fa-bell-slash"></i><div>No notifications yet</div></div>`; return; }
+            list.innerHTML = items.map(n => {
+                const progressBar = (n.progress !== null && n.progress !== undefined) ? `<div class="notif-progress"><div class="notif-progress-fill" style="width:${Math.max(0, Math.min(100, n.progress))}%"></div></div>` : '';
+                const persistentClass = n.persistent ? ' persistent' : '';
+                var actionHtmlB = '';
+                if (n.action && n.action.callback) {
+                    var _alB = n.action.label || 'Action';
+                    actionHtmlB = '<button class="notif-action-btn" onclick="event.stopPropagation(); ' + n.action.callback + '">' + _alB + '</button>';
+                }
+                return `<div class="notif-item notif-${n.type}${persistentClass}" data-id="${n.id}">
+                    <div class="notif-icon">${_icon(n.type)}</div>
+                    <div class="notif-body">
+                        ${n.title ? `<div class="notif-title">${_esc(n.title)}</div>` : ''}
+                        ${n.message ? `<div class="notif-msg">${_esc(n.message)}</div>` : ''}
+                        ${actionHtmlB}
+                        ${progressBar}
+                        <div class="notif-time">${_timeAgo(n.timestamp)}</div>
+                    </div>
+                    <button class="notif-close" aria-label="Dismiss" onclick="event.stopPropagation(); Notifications.remove('${n.id}')">&times;</button>
+                </div>`;
+            }).join('');
+        }
+        function _refresh() { _renderList(); _renderBadge(); }
+
+        function add(opts) {
+            const { type = 'info', title = '', message = '', duration = 0, id = null, progress = null, persistent = true, action = null, silent = false } = opts || {};
+            if (id) {
+                const existing = items.find(i => i.id === id);
+                if (existing) return update(id, { type, title, message, progress, persistent, action, silent });
+            }
+            const notif = { id: id || ('n_' + (nextId++) + '_' + Date.now()), type, title, message, progress, persistent: !!persistent, timestamp: Date.now(), _timer: null, action: action || null };
+            items.unshift(notif);
+            ringBell();
+            _refresh(); _save();
+            if (!silent) {
+                try { showHeadsUp(notif.id, type, title, message); } catch (e) {}
+            }
+            if (!persistent && duration > 0 && type !== 'progress') notif._timer = setTimeout(() => remove(notif.id), duration);
+            return notif.id;
+        }
+        function update(id, patch) {
+            const n = items.find(i => i.id === id);
+            if (!n) return;
+            if (patch && patch.persistent === true && n._timer) { clearTimeout(n._timer); n._timer = null; }
+            Object.assign(n, patch || {});
+            n.timestamp = Date.now();
+            _refresh(); _save();
+            if (!patch || !patch.silent) {
+                try {
+                    if (patch && (patch.type || patch.title || patch.message)) {
+                        showHeadsUp(id, patch.type || n.type, patch.title || n.title, patch.message || n.message);
+                    }
+                } catch (e) {}
+            }
+        }
+        function remove(id) {
+            const idx = items.findIndex(i => i.id === id);
+            if (idx < 0) return;
+            if (items[idx]._timer) clearTimeout(items[idx]._timer);
+            items.splice(idx, 1);
+            _refresh(); _save();
+        }
+        function clearAll() {
+            _lastNotifAt = 0;
+            items.forEach(i => { if (i._timer) clearTimeout(i._timer); });
+            items.length = 0;
+            _refresh(); _save();
+        }
+        function ringBell() {
+            try { var _now = Date.now(); if (window.__lastBellAt && _now - window.__lastBellAt < 200) return; window.__lastBellAt = _now; } catch (e) {}
+            const bell = document.getElementById('notifBell');
+            if (bell) {
+                bell.classList.remove('ring'); void bell.offsetWidth; bell.classList.add('ring');
+                setTimeout(() => bell.classList.remove('ring'), 800);
+            }
+            try { if (window.__oxBellSound) window.__oxBellSound(); } catch (e) {}
+        }
+        function info(t, m) { return add({ type: 'info', title: t, message: m, persistent: true }); }
+        function success(t, m) { return add({ type: 'success', title: t, message: m, persistent: true }); }
+        function warning(t, m) { return add({ type: 'warning', title: t, message: m, persistent: true }); }
+        function error(t, m) { return add({ type: 'error', title: t, message: m, persistent: true }); }
+
+        _load();
+        setTimeout(_refresh, 0);
+        window.addEventListener('storage', (e) => {
+            if (e.key !== STORAGE_KEY) return;
+            items.length = 0; _load(); _refresh();
+        });
+
+        return { add, update, remove, clearAll, purge, info, success, warning, error, refresh: _refresh, ringOnce: ringBell, get items() { return items; }, get unreadCount() { return items.length; } };
+    })();
+    window.Notifications = Notifications;
+
+    function toggleNotifications(e) {
+        if (e) e.stopPropagation();
+        const dd = document.getElementById('notifDropdown');
+        const bell = document.getElementById('notifBell');
+        if (!dd || !bell) return;
+        const isOpen = dd.classList.toggle('open');
+        bell.classList.toggle('active', isOpen);
+    }
+    window.toggleNotifications = toggleNotifications;
+    document.addEventListener('click', function (e) {
+        const dd = document.getElementById('notifDropdown');
+        const wrapper = document.querySelector('.notif-wrapper');
+        if (!dd || !wrapper) return;
+        if (!wrapper.contains(e.target)) { dd.classList.remove('open'); const bell = document.getElementById('notifBell'); if (bell) bell.classList.remove('active'); }
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            const dd = document.getElementById('notifDropdown');
+            const bell = document.getElementById('notifBell');
+            if (dd && dd.classList.contains('open')) { dd.classList.remove('open'); if (bell) bell.classList.remove('active'); }
+        }
+    });
+
+    const APP_VERSION = 'v4';
+    const INSTALL_PASSWORD = 'oxsmart2050';
+    const PIN_CODE = '2050';
+    const PROTECTED_ROUTES = ['/', '/products', '/products/screens','/sales', '/sales/screens','/purchases', '/purchases/screens','/analytics', '/today-sales', '/today-sales/screens','/archive', '/claims', '/logs','/admin/users', '/settings', '/inventory/import', '/preview-data','/activities'];
+
+    async function cacheAllPages() {
+        if (!('serviceWorker' in navigator)) return;
+        try { const registration = await navigator.serviceWorker.ready; if (!registration.active) return; registration.active.postMessage({ type: 'CACHE_ALL_PAGES', urls: PROTECTED_ROUTES }); } catch (e) {}
+    }
+    (function checkVersion() {
+        if (!isAppMode()) return;
+        const currentPath = window.location.pathname;
+        if (['/login', '/signup'].includes(currentPath)) return;
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('reinstall') === 'true') return;
+        const storedVersion = localStorage.getItem('app_version');
+        if (storedVersion !== APP_VERSION) { localStorage.removeItem('app_version'); setTimeout(() => { Notifications.warning('App update available', 'Please uninstall the old app and reinstall from the web.'); }, 1500); }
+    })();
+
+    let pinAttempt = '';
+    const MAX_PIN_LENGTH = 4;
+    const pinLockScreen = document.getElementById('pinLockScreen');
+    const pinDots = document.querySelectorAll('.pin-dot');
+    const pinError = document.getElementById('pinError');
+    function updatePinDots() { pinDots.forEach((dot, i) => dot.classList.toggle('filled', i < pinAttempt.length)); }
+    function handlePinInput(value) {
+        if (value === 'clear') { pinAttempt = pinAttempt.slice(0, -1); pinError.textContent = ''; updatePinDots(); return; }
+        if (value === 'enter') {
+            if (pinAttempt.length === MAX_PIN_LENGTH) {
+                if (pinAttempt === PIN_CODE) { pinError.textContent = ''; localStorage.setItem('pin_unlocked', JSON.stringify({ timestamp: Date.now() })); pinLockScreen.classList.remove('active'); pinAttempt = ''; updatePinDots(); if (typeof onPinUnlocked === 'function') onPinUnlocked(); }
+                else { pinError.textContent = 'Incorrect PIN. Try again.'; pinAttempt = ''; updatePinDots(); }
+            } else pinError.textContent = 'Enter all 4 digits.';
+            return;
+        }
+        if (/^[0-9]$/.test(value) && pinAttempt.length < MAX_PIN_LENGTH) { pinAttempt += value; pinError.textContent = ''; updatePinDots(); }
+    }
+    document.querySelectorAll('.pin-key').forEach(btn => { btn.addEventListener('click', () => handlePinInput(btn.dataset.value)); });
+    document.addEventListener('keydown', (e) => {
+        if (!pinLockScreen.classList.contains('active')) return;
+        if (e.key >= '0' && e.key <= '9') { handlePinInput(e.key); e.preventDefault(); }
+        else if (e.key === 'Backspace') { handlePinInput('clear'); e.preventDefault(); }
+        else if (e.key === 'Enter') { handlePinInput('enter'); e.preventDefault(); }
+    });
+    function checkPinLock() {
+        if (!isAppMode()) return true;
+        const unlockData = localStorage.getItem('pin_unlocked');
+        if (unlockData) { try { const { timestamp } = JSON.parse(unlockData); if (Date.now() - timestamp < 24 * 60 * 60 * 1000) return true; localStorage.removeItem('pin_unlocked'); } catch (e) { localStorage.removeItem('pin_unlocked'); } }
+        pinLockScreen.classList.add('active'); pinAttempt = ''; updatePinDots(); pinError.textContent = '';
+        return false;
+    }
+
+    const SESSION_EXPIRY_MS = 24 * 60 * 60 * 1000;
+    function getStoredSession() { const stored = localStorage.getItem('ox_user'); if (!stored) return null; try { return JSON.parse(stored); } catch { return null; } }
+    function setStoredSession(user) { localStorage.setItem('ox_user', JSON.stringify({ username: user.username, role: user.role, id: user.id, expiresAt: Date.now() + SESSION_EXPIRY_MS })); }
+    function clearSession() { localStorage.removeItem('ox_user'); localStorage.removeItem('pin_unlocked'); }
+    function isSessionValid(session) { if (!session) return false; return Date.now() < session.expiresAt; }
+
+    const STALE_DATA_MS = 15 * 60 * 1000;
+    function getLastSync() { const stored = localStorage.getItem('lastSyncTime'); return stored ? parseInt(stored, 10) : 0; }
+    function setLastSync() { localStorage.setItem('lastSyncTime', Date.now().toString()); }
+
+    async function performFullSync(showProgress = true) {
+        if (!navigator.onLine) { if (showProgress) Notifications.warning('Offline', 'Sync skipped — no connection.'); return false; }
+        if (typeof db === 'undefined' || !db) return false;
+        if (sessionStorage.getItem('oxSyncInProgress') === 'true') return false;
+        sessionStorage.setItem('oxSyncInProgress', 'true');
+        const SYNC_ID = 'oxSync';
+        if (showProgress) Notifications.add({ id: SYNC_ID, type: 'progress', title: 'Pulling latest data', message: 'Fetching latest from server…', progress: 10, persistent: true });
+        try {
+            await pullData();
+            if (showProgress) Notifications.update(SYNC_ID, { type: 'progress', title: 'Pulling latest data', message: 'Uploading local changes…', progress: 60 });
+            await pushPending();
+            if (showProgress) Notifications.update(SYNC_ID, { type: 'progress', title: 'Pulling latest data', message: 'Finishing up…', progress: 92 });
+            if (typeof updatePendingBadge === 'function') updatePendingBadge();
+            setLastSync(); try { window.dispatchEvent(new CustomEvent("ox:data-synced")); } catch (e) {}
+            if (showProgress) Notifications.update(SYNC_ID, { type: 'success', title: 'Sync complete', message: 'All data is up to date. Tap ✕ to dismiss.', progress: 100, persistent: true });
+            return true;
+        } catch (err) {
+            console.error('❌ Full sync error:', err);
+            if (showProgress) Notifications.update(SYNC_ID, { type: 'error', title: 'Sync failed', message: (err && err.message) || 'Could not sync with server.', persistent: true });
+            return false;
+        } finally { sessionStorage.removeItem('oxSyncInProgress'); }
+    }
+    window.syncAllPending = async function () { if (!navigator.onLine) { Notifications.warning('Offline', 'Connect to the internet to sync.'); return; } await performFullSync(true); };
+    async function backgroundSyncIfNeeded() { if (!navigator.onLine || typeof db === 'undefined' || !db) return; const lastSync = getLastSync(); if (lastSync === 0 || (Date.now() - lastSync) > STALE_DATA_MS) await performFullSync(true); }
+
+    let deferredPrompt = null;
+    const installButton = document.getElementById('installAppBtn');
+    if (installButton) {
+        window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; installButton.classList.remove('hidden'); });
+        installButton.addEventListener('click', () => {
+            if (!deferredPrompt) { Notifications.info('Install not available', 'Use your browser menu → "Install app".'); return; }
+            document.getElementById('installPasswordModal').classList.add('active');
+            document.getElementById('installPasswordInput').value = '';
+            document.getElementById('installErrorMsg').classList.remove('show');
+            document.getElementById('installPasswordInput').focus();
+        });
+        document.getElementById('installCancelBtn').addEventListener('click', () => {
+            document.getElementById('installPasswordModal').classList.remove('active');
+            document.getElementById('installErrorMsg').classList.remove('show');
+        });
+        document.getElementById('installConfirmBtn').addEventListener('click', async () => {
+            const entered = document.getElementById('installPasswordInput').value.trim();
+            if (entered === INSTALL_PASSWORD) {
+                document.getElementById('installErrorMsg').classList.remove('show');
+                document.getElementById('installPasswordModal').classList.remove('active');
+                if (deferredPrompt) {
+                    deferredPrompt.prompt();
+                    const result = await deferredPrompt.userChoice;
+                    if (result.outcome === 'accepted') { Notifications.success('App installed', 'Open OX Smart POS from your home screen.'); localStorage.setItem('app_version', APP_VERSION); installButton.classList.add('hidden'); }
+                    deferredPrompt = null;
+                }
+            } else {
+                document.getElementById('installErrorMsg').classList.add('show');
+                document.getElementById('installPasswordInput').value = '';
+                document.getElementById('installPasswordInput').focus();
+            }
+        });
+        document.getElementById('installPasswordInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') document.getElementById('installConfirmBtn').click(); });
+        window.addEventListener('appinstalled', () => { Notifications.success('App installed', 'Open OX Smart POS from your home screen.'); localStorage.setItem('app_version', APP_VERSION); installButton.classList.add('hidden'); deferredPrompt = null; });
+        if (isAppMode()) installButton.classList.add('hidden');
+    }
+
+    function toggleSidebar() { const s = document.getElementById('sidebar'); const o = document.getElementById('sidebarOverlay'); s.classList.toggle('open'); o.classList.toggle('active'); document.body.style.overflow = s.classList.contains('open') ? 'hidden' : ''; }
+    function closeSidebar() { const s = document.getElementById('sidebar'); const o = document.getElementById('sidebarOverlay'); s.classList.remove('open'); o.classList.remove('active'); document.body.style.overflow = ''; }
+    window.toggleSidebar = toggleSidebar;
+    window.closeSidebar = closeSidebar;
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSidebar(); });
+    function toggleDropdown(element) { const parent = element.closest('.dropdown-toggle'); const menu = parent.nextElementSibling; parent.classList.toggle('open'); menu.classList.toggle('open'); }
+    window.toggleDropdown = toggleDropdown;
+    document.addEventListener('click', function (e) {
+        if (!e.target.closest('.dropdown-toggle')) {
+            document.querySelectorAll('.dropdown-toggle.open').forEach(el => { el.classList.remove('open'); el.nextElementSibling.classList.remove('open'); });
+        }
+    });
+
+    async function logout() {
+        if (!confirm('Sign out now?')) return;
+        try { localStorage.removeItem('ox_api_token'); localStorage.removeItem('ox_user'); localStorage.removeItem('ox_shell_user'); localStorage.removeItem('pin_unlocked'); sessionStorage.clear(); } catch (e) {}
+        try { Notifications.purge(); } catch (e) {}
+        const dbNames = ['OxSmartOfflineDB', 'OfflineSalesDB', 'SalesDB', 'offlineDB', 'PendingDB', 'ImportQueueDB', 'DexieDB'];
+        for (const dbName of dbNames) { try { indexedDB.deleteDatabase(dbName); } catch (e) {} }
+        if ('caches' in window) { try { const cacheNames = await caches.keys(); await Promise.all(cacheNames.map(name => caches.delete(name))); } catch (e) {} }
+        if (navigator.onLine) {
+            try { await fetch('/api/auth/revoke-token', { method: 'POST', credentials: 'include', headers: { 'Authorization': 'Bearer ' + '' } }); } catch (e) {}
+            try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }); } catch (e) {}
+        }
+        try { window.location.replace('/login?logged_out=1&_t=' + Date.now()); } catch (e) { window.location.href = '/login?logged_out=1&_t=' + Date.now(); }
+    }
+    window.logout = logout;
+
+    function clearOfflineData() {
+        if (!confirm('⚠️ Clear all pending offline data and local database?')) return;
+        const keys = ['pendingCount','pendingSales','offlineQueue','importPending','pendingImports','offlineSales','pendingJobId','pendingJobStatus','pendingPurchases'];
+        keys.forEach(k => { localStorage.removeItem(k); sessionStorage.removeItem(k); });
+        if (isAppMode() && typeof db !== 'undefined' && db) db.delete().then(() => location.reload()).catch(() => location.reload());
+        else { ['OfflineSalesDB', 'SalesDB', 'offlineDB', 'PendingDB', 'ImportQueueDB', 'OxSmartOfflineDB'].forEach(name => { try { indexedDB.deleteDatabase(name); } catch (e) {} }); setTimeout(() => location.reload(), 500); }
+        const badge = document.getElementById('pending-badge');
+        if (badge) { badge.style.display = 'none'; badge.textContent = ''; }
+    }
+    window.clearOfflineData = clearOfflineData;
+
+    function forceSystemRefresh(e) {
+        e.preventDefault();
+        if (!confirm("Clear cache and force reload the system to fetch latest data?")) return;
+        if ('caches' in window) {
+            caches.keys().then(function(names) {
+                for (var name of names) caches.delete(name);
+            });
+        }
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then(function(registrations) {
+                for (var registration of registrations) registration.unregister();
+            });
+        }
+        setTimeout(function() {
+            window.location.href = window.location.pathname + '?_t=' + Date.now();
+        }, 300);
+    }
+    window.forceSystemRefresh = forceSystemRefresh;
+
+    const REMINDER_INTERVAL = 6 * 60 * 60 * 1000;
+    function showSyncReminder() {
+        if (!isAppMode()) return;
+        const lastSync = getLastSync();
+        if (lastSync === 0 || (Date.now() - lastSync) > REMINDER_INTERVAL) {
+            if (document.getElementById('syncReminderToast')) return;
+            Notifications.warning('Data may be stale', navigator.onLine ? 'Your offline data is over 6 hours old. Tap Sync Offline to refresh.' : 'You are offline. Connect to the internet to sync.');
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        try { sessionStorage.removeItem('oxSyncInProgress'); } catch (e) {}
+        const yearSpan = document.getElementById('footerYear');
+        if (yearSpan) yearSpan.textContent = new Date().getFullYear();
+        const pinUnlocked = checkPinLock();
+        if (!pinUnlocked) {
+            const observer = new MutationObserver(() => { if (!pinLockScreen.classList.contains('active')) { initializeApp(); observer.disconnect(); } });
+            observer.observe(pinLockScreen, { attributes: true, attributeFilter: ['class'] });
+            setTimeout(() => { if (!pinLockScreen.classList.contains('active')) { initializeApp(); observer.disconnect(); } }, 100);
+        } else initializeApp();
+
+        async function initializeApp() {
+            const currentPath = window.location.pathname;
+            if (['/login', '/signup'].includes(currentPath)) return;
+            const storedSession = getStoredSession();
+            const sessionValid = isSessionValid(storedSession);
+            let isLoggedIn = sessionValid;
+            if (navigator.onLine) {
+                try {
+                    const res = await fetch('/api/auth/check', { credentials: 'include' });
+                    const data = await res.json();
+                    if (data.logged_in) { setStoredSession({ username: data.username, role: data.role, id: data.id }); isLoggedIn = true; }
+                    else { clearSession(); isLoggedIn = false; }
+                } catch (e) { isLoggedIn = sessionValid; }
+            }
+            if (!isLoggedIn) { clearSession(); window.location.href = '/login'; return; }
+            cacheAllPages();
+            const initialSyncDone = sessionStorage.getItem('initialSyncDone') === 'true';
+            if (!initialSyncDone && navigator.onLine) performFullSync(true).then(ok => { if (ok) sessionStorage.setItem('initialSyncDone', 'true'); });
+            else if (navigator.onLine) backgroundSyncIfNeeded();
+            if (isAppMode() && !navigator.onLine) setTimeout(showSyncReminder, 2000);
+            if (isAppMode()) {
+                const urlParams = new URLSearchParams(window.location.search);
+                if (urlParams.get('reinstall') === 'true') Notifications.warning('Reinstall required', 'Please uninstall the old app, then tap "Install App" from the sidebar.');
+            }
+        }
+    });
+
+    window.addEventListener('online', function () { Notifications.add({ type: 'online', title: 'Back online', message: 'Refreshing data…', persistent: true }); performFullSync(true); cacheAllPages(); });
+    window.addEventListener('offline', function () { Notifications.add({ type: 'offline', title: 'You are offline', message: 'Changes will be saved locally and synced when you reconnect.', persistent: true }); });
+    window.addEventListener('resize', function () { if (window.innerWidth >= 768) closeSidebar(); });
+
+    async function updatePendingBadge() {
+        if (!isAppMode()) { const badge = document.getElementById('pending-badge'); if (badge) badge.style.display = 'none'; return; }
+        if (typeof db === 'undefined' || !db) return;
+        try {
+            const count = await db.pending_ops.where('synced').equals(0).count();
+            const badge = document.getElementById('pending-badge');
+            if (badge) { if (count > 0) { badge.style.display = 'inline-block'; badge.textContent = count + ' pending'; } else { badge.style.display = 'none'; badge.textContent = ''; } }
+        } catch (e) {}
+    }
+    window.updatePendingBadge = updatePendingBadge;
+
+    (function installGlobal401Handler() {
+        const originalFetch = window.fetch;
+        window.fetch = async function (...args) {
+            const response = await originalFetch.apply(this, args);
+            const url = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url) || '';
+            const isAuthEndpoint = url.includes('/api/auth/check') || url.includes('/api/auth/login');
+            if (response.status === 401 && !isAuthEndpoint) {
+                const path = window.location.pathname;
+                if (path.includes('/login') || path.includes('/signup')) return response;
+                try { localStorage.removeItem('ox_user'); localStorage.removeItem('pin_unlocked'); } catch (e) {}
+            }
+            return response;
+        };
+    })();
+</script>
+
+<!-- NEW: topbar live clock, online status, active-nav highlight -->
+<script>
+(function () {
+    'use strict';
+    function tick() {
+        var d = new Date();
+        var day = document.getElementById('topDay');
+        var tm  = document.getElementById('topTime');
+        if (day) day.textContent = d.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }).replace(/^(\w+)\s/, '$1, ');
+        if (tm)  tm.textContent  = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    }
+    function paintOnline() {
+        var box = document.getElementById('onlineStatus');
+        var txt = document.getElementById('onlineText');
+        if (!box || !txt) return;
+        var on = navigator.onLine;
+        box.classList.toggle('offline', !on);
+        txt.textContent = on ? 'Online' : 'Offline';
+    }
+    function markActiveNav() {
+        var p = (location.pathname.replace(/\/+$/, '')) || '/';
+        document.querySelectorAll('#sidebar a.nav-link[href]').forEach(function (a) {
+            var h = ((a.getAttribute('href') || '').split('?')[0].replace(/\/+$/, '')) || '/';
+            if (h === p) {
+                a.classList.add('active');
+                var menu = a.closest('.dropdown-menu');
+                if (menu) {
+                    menu.classList.add('open');
+                    var tg = menu.previousElementSibling;
+                    if (tg) tg.classList.add('open');
+                }
+            }
+        });
+    }
+    tick(); setInterval(tick, 15000);
+    paintOnline();
+    window.addEventListener('online', paintOnline);
+    window.addEventListener('offline', paintOnline);
+    markActiveNav();
+})();
+</script>
+
+<!-- notif-server-bridge -->
+<script>
+(function () {
+  'use strict';
+  var PREFIX = 'srv_';
+  var KIND_TYPE = { purchase_added:'success', batch_updated:'warning', batch_archived:'warning', batch_restored:'success', sale_completed:'success', sale_reversed:'warning', sale_imported:'info', preview_save:'info', inventory_import:'info', product_added:'success', claim_created:'warning', claim_resolved:'success', user_created:'info', user_deleted:'warning', role_changed:'info', login_failed:'warning', sync_broadcast:'warning' };
+  function _N() { return window.Notifications; }
+  var NOTIF_REFRESH_MS = 10000;
+  var _lastNotifAt = 0;
+  function refresh(opts) {
+    opts = opts || {};
+    if (!opts.force && (Date.now() - _lastNotifAt) < NOTIF_REFRESH_MS) return Promise.resolve();
+    _lastNotifAt = Date.now();
+    var N = _N(); if (!N) return Promise.resolve();
+    return fetch('/api/notifications', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        var items = (j && j.items) || [];
+        var onServer = {};
+        items.forEach(function (it) { onServer[PREFIX + it.id] = true; });
+        var existingIds = {};
+        try { N.items.forEach(function (x) { existingIds[x.id] = true; }); } catch (e) {}
+        var _meB = '';
+        try { _meB = (JSON.parse(localStorage.getItem('ox_user') || 'null') || {}).username || ''; } catch (e) {}
+        items.forEach(function (it) {
+          var nid = PREFIX + it.id;
+          if (existingIds[nid]) return;
+          // PHASE-D -- skip own-actor broadcasts
+          if (it.kind === 'sync_broadcast' && it.meta && it.meta.actor && _meB && it.meta.actor.toLowerCase() === _meB.toLowerCase()) {
+              return;
+          }
+          try {
+            var _optsB = { id: nid, type: KIND_TYPE[it.kind] || 'info', title: it.title || '', message: it.message || '', persistent: true, silent: false };
+            if (it.kind === 'sync_broadcast') {
+                _optsB.action = { label: '\uD83D\uDD04 Refresh', callback: "window.fullSync ? window.fullSync() : window.location.reload()" };
+                _optsB.message = (it.message || '') + ' Tap Refresh to see the new data.';
+                    _optsB.headsUp = true;
+            }
+            N.add(_optsB);
+            try {
+              var arr = N.items;
+              for (var i = 0; i < arr.length; i++) { if (arr[i].id === nid) { var ts = Date.parse(it.created_at); if (!isNaN(ts)) arr[i].timestamp = ts; break; } }
+            } catch (e) {}
+          } catch (e) {}
+        });
+        try {
+          var arr = N.items;
+          for (var i = arr.length - 1; i >= 0; i--) { var x = arr[i]; if (typeof x.id === 'string' && x.id.indexOf(PREFIX) === 0 && !onServer[x.id]) arr.splice(i, 1); }
+        } catch (e) {}
+        if (typeof N.refresh === 'function') N.refresh();
+      })
+      .catch(function () {});
+  }
+  function dismissRemote(id) {
+    _lastNotifAt = 0;
+    if (typeof id !== 'string' || id.indexOf(PREFIX) !== 0) return Promise.resolve();
+    var sid = id.slice(PREFIX.length);
+    return fetch('/api/notifications/' + encodeURIComponent(sid) + '/dismiss', { method: 'POST', credentials: 'same-origin' }).catch(function () {}).then(refresh);
+  }
+  function clearRemote() { _lastNotifAt = 0; return fetch('/api/notifications/clear', { method: 'POST', credentials: 'same-origin' }).catch(function () {}).then(refresh); }
+  function hookUI() {
+    var N = _N(); if (!N || N.__srvHooked) return;
+    N.__srvHooked = true;
+    var origRemove = N.remove;
+    N.remove = function (id) { var r = origRemove.apply(this, arguments); dismissRemote(id); return r; };
+    var origClear = N.clearAll;
+    N.clearAll = function () { var r = origClear.apply(this, arguments); clearRemote(); return r; };
+  }
+  window.ServerNotifs = { refresh: refresh, dismiss: dismissRemote, clearAll: clearRemote, PREFIX: PREFIX };
+  setInterval(function () { try { refresh({ force: true }); } catch (e) {} }, 8000);
+  document.addEventListener('DOMContentLoaded', function () {
+    var _pub = ['/login', '/signup'];
+    if (_pub.some(function(p){ return window.location.pathname.indexOf(p) === 0; })) return;
+    hookUI();
+    if (document.getElementById('notifBell')) refresh();
+  });
+  window.addEventListener('online', function () { hookUI(); refresh(); });
+  // PHASE 5C — re-render current view after any sync completes
+  try {
+    window.addEventListener("ox:data-synced", function () {
+      try {
+        var p = window.location.pathname;
+        if (p === "/" || p === "/dashboard") { if (typeof loadDashboard === "function") loadDashboard(); }
+        else if (p.indexOf("/sales") === 0) { if (typeof loadProducts === "function") loadProducts(); }
+        else if (p.indexOf("/purchases") === 0) { if (typeof loadPurchases === "function") loadPurchases(true); }
+        else if (p.indexOf("/today-sales") === 0) { if (typeof loadSalesData === "function") loadSalesData(); }
+        else if (p.indexOf("/claims") === 0) { if (typeof loadClaims === "function") loadClaims(); }
+        else if (p.indexOf("/products") === 0) { if (typeof loadProducts === "function") loadProducts(true); }
+      } catch (e) {}
+    });
+  } catch (e) {}
+})();
+</script>
+
+<!-- GROUP_HELPERS_V1 -->
+<script>
+(function () {
+    'use strict';
+    function batchGoodStock(batch) { if (!batch) return 0; var rem = parseInt(batch.remaining_quantity || 0, 10); var claimed = parseInt(batch.claimed_quantity || 0, 10); return Math.max(rem - claimed, 0); }
+    function batchRealSold(batch) { if (!batch) return 0; if (typeof batch.sold_quantity === 'number') return batch.sold_quantity; var qty = parseInt(batch.quantity || 0, 10); var rem = parseInt(batch.remaining_quantity || 0, 10); return Math.max(qty - rem, 0); }
+    function roundMoney(v) { var n = parseFloat(v); if (isNaN(n)) return 0; return Math.round(n * 100) / 100; }
+    function groupBatchesByPrice(batches) {
+        if (!Array.isArray(batches) || batches.length === 0) return [];
+        var map = new Map();
+        for (var i = 0; i < batches.length; i++) {
+            var b = batches[i]; if (!b) continue;
+            var cost = roundMoney(b.cost_price); var sell = roundMoney(b.selling_price);
+            var key = cost + '|' + sell;
+            if (!map.has(key)) map.set(key, { key: key, cost_price: cost, selling_price: sell, batches: [], totals: { quantity: 0, remaining: 0, claimed: 0, sold: 0, good: 0 } });
+            var g = map.get(key);
+            g.batches.push(b);
+            g.totals.quantity += parseInt(b.quantity || 0, 10);
+            g.totals.remaining += parseInt(b.remaining_quantity || 0, 10);
+            g.totals.claimed += parseInt(b.claimed_quantity || 0, 10);
+            g.totals.sold += batchRealSold(b);
+        }
+        map.forEach(function (g) { g.totals.good = Math.max(g.totals.remaining - g.totals.claimed, 0); g.batches.sort(function (a, b) { return new Date(b.date || 0) - new Date(a.date || 0); }); });
+        var arr = []; map.forEach(function (g) { arr.push(g); });
+        arr.sort(function (a, b) { return (a.cost_price - b.cost_price) || (a.selling_price - b.selling_price); });
+        return arr;
+    }
+    function fifoPickFromGroup(group, qty) {
+        var need0 = parseInt(qty || 0, 10); if (need0 <= 0) return [];
+        if (!group || !Array.isArray(group.batches) || group.batches.length === 0) throw new Error('fifoPickFromGroup: empty group');
+        var ordered = group.batches.slice().sort(function (a, b) { return new Date(a.date || 0) - new Date(b.date || 0); });
+        var need = need0; var picks = [];
+        for (var i = 0; i < ordered.length; i++) {
+            if (need <= 0) break;
+            var b = ordered[i]; var good = batchGoodStock(b); if (good <= 0) continue;
+            var take = Math.min(good, need); picks.push({ batch_id: b.batch_id || b.id, qty: take, batch: b }); need -= take;
+        }
+        if (need > 0) throw new Error('fifoPickFromGroup: short by ' + need + ' unit(s)');
+        return picks;
+    }
+    window.batchGoodStock = batchGoodStock;
+    window.batchRealSold = batchRealSold;
+    window.roundMoney = roundMoney;
+    window.groupBatchesByPrice = groupBatchesByPrice;
+    window.fifoPickFromGroup = fifoPickFromGroup;
+})();
+</script>
+
+<!-- SHELL_AUDIO_PRIME_FIX_V1 -->
+<script>
+(function () {
+    'use strict';
+    function prime(evt) {
+        if (evt && evt.isTrusted === false) return;
+        try {
+            if (!window.__oxAudioCtx) window.__oxAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            var _ctx = window.__oxAudioCtx;
+            var doResume = function () {
+                try { if (window.__pendingChime && typeof window.__oxBellSound === 'function') { window.__pendingChime = false; setTimeout(function () { window.__oxBellSound(); }, 40); } } catch (e) {}
+            };
+            if (_ctx.state === 'suspended') _ctx.resume().then(doResume).catch(function () {});
+            else if (_ctx.state === 'running') doResume();
+        } catch (e) {}
+    }
+    ['click', 'touchstart', 'keydown', 'pointerdown'].forEach(function (evt) { document.addEventListener(evt, prime, { passive: true }); });
+    window.__oxBellSound = function () {
+        try {
+            var ctx = window.__oxAudioCtx;
+            if (!ctx || ctx.state !== 'running') { window.__pendingChime = true; return; }
+            window.__pendingChime = false;
+            function tone(freq, start, dur, gain) {
+                try {
+                    var osc = ctx.createOscillator(); var g = ctx.createGain();
+                    osc.type = 'sine'; osc.frequency.value = freq;
+                    g.gain.setValueAtTime(0, ctx.currentTime + start);
+                    g.gain.linearRampToValueAtTime(gain, ctx.currentTime + start + 0.01);
+                    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + dur);
+                    osc.connect(g).connect(ctx.destination);
+                    osc.start(ctx.currentTime + start); osc.stop(ctx.currentTime + start + dur);
+                } catch (e) {}
+            }
+            tone(880, 0, 0.12, 0.15); tone(1175, 0.10, 0.18, 0.15);
+        } catch (e) {}
+    };
+})();
+</script>
+
+<script>
+window.OX_LOGOUT_CLEAR = function() {
+    if ('caches' in window) { caches.keys().then(function(names) { for (let name of names) caches.delete(name); }); }
+    if ('serviceWorker' in navigator) { navigator.serviceWorker.getRegistrations().then(function(registrations) { for(let registration of registrations) registration.unregister(); }); }
+    localStorage.clear();
+    window.location.href = '/login';
+};
+</script>
+
+<script src="/static/js/mic.js" defer></script>
+
+<script>
+(function(){
+  if (window.__OX_FOCUS_GUARD) return;
+  window.__OX_FOCUS_GUARD = true;
+  var typing = false, timer = null;
+  document.addEventListener('focusin', function(e){
+    var t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) { typing = true; if (timer) { clearTimeout(timer); timer = null; } }
+  }, true);
+  document.addEventListener('focusout', function(e){
+    var t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) { if (timer) clearTimeout(timer); timer = setTimeout(function(){ typing = false; }, 900); }
+  }, true);
+  var _blur = HTMLElement.prototype.blur;
+  HTMLElement.prototype.blur = function(){
+    if (typing && (this.tagName === 'INPUT' || this.tagName === 'TEXTAREA')) return;
+    return _blur.apply(this, arguments);
+  };
+})();
+</script>
+
+<div id="ox-opening-toast"><div class="ox-spinner"></div><span>Opening... Please wait</span></div>
+<script>
+(function(){
+  if (window.__OX_OPENING) return;
+  window.__OX_OPENING = true;
+  window.oxShowOpening = function() {
+    var t = document.getElementById('ox-opening-toast'); if (t) t.classList.add('show');
+    if (window.__oxOpeningTimer) clearTimeout(window.__oxOpeningTimer);
+    window.__oxOpeningTimer = setTimeout(window.oxHideOpening, 10000);
+  };
+  window.oxHideOpening = function() {
+    var t = document.getElementById('ox-opening-toast'); if (t) t.classList.remove('show');
+    if (window.__oxOpeningTimer) clearTimeout(window.__oxOpeningTimer);
+  };
+  document.addEventListener('click', function(e) {
+    var a = e.target.closest && e.target.closest('a[href]'); if (!a) return;
+    var href = a.getAttribute('href') || '';
+    if (!href || href.charAt(0) !== '/' || href.charAt(1) === '/') return;
+    if (a.target && a.target !== '_self') return;
+    if (a.hasAttribute('download')) return;
+    if (a.href === window.location.href) return;
+    window.oxShowOpening();
+  }, true);
+  document.addEventListener('submit', function(e) {
+    // PHASE2 — login.html has its own 3-stage splash (Signing you in
+    // → Clearing old data → Loading your workspace). Firing the
+    // "Opening… Please wait" toast on top of that is redundant and
+    // visually conflicting. Skip only for the login form.
+    var f = e.target;
+    if (f && f.id === 'loginForm') return;
+    window.oxShowOpening();
+  }, true);
+  window.addEventListener('pageshow', window.oxHideOpening);
+})();
+</script>
+
+<!-- ============================================================ -->
+<!-- MEGA_UI_V1 — Calculator + AI chat (drag handle + New Chat)   -->
+<!-- ============================================================ -->
+<div id="ai-assistant-btn" onclick="toggleAIChat()" role="button" tabindex="0" aria-label="Open AI assistant"
+     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleAIChat();}">
+    <span class="ai-pulse"></span>
+    <span class="ai-core">
+        <svg viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true">
+            <path d="M10 2l2.1 5.9L18 10l-5.9 2.1L10 18l-2.1-5.9L2 10l5.9-2.1z"/>
+            <path d="M19 13l1.05 2.95L23 17l-2.95 1.05L19 21l-1.05-2.95L15 17l2.95-1.05z"/>
+        </svg>
+        <span class="ai-label">AI</span>
+    </span>
+    <span class="ai-online"></span>
+
+    <div id="ai-bubble" class="ai-bubble" role="status" aria-live="polite" data-user="{{ current_user.username if current_user else '' }}">
+        <button type="button" class="ai-bubble-close" aria-label="Close message" onclick="oxAiBubbleClose(event)">&times;</button>
+        <div class="ai-bubble-title"><span>✨</span><span id="aiBubbleTitle">Hi there!</span></div>
+        <div class="ai-bubble-text" id="aiBubbleText">I'm your Smart AI assistant, ready to help.</div>
+        <div class="ai-bubble-hint">Tap to chat →</div>
+        <div class="ai-bubble-progress"><span id="aiBubbleBar"></span></div>
+        <span class="ai-dot d1"></span><span class="ai-dot d2"></span>
+    </div>
+</div>
+
+<div id="ai-chat-window">
+    <div id="ai-chat-header">
+        <span id="ai-chat-drag-handle" title="Drag to move">⠿</span>
+        <span class="ai-avatar">AI</span>
+        <span id="ai-chat-title" class="ai-title-wrap"><span class="ai-title-main">Smart Assistant</span><span class="ai-title-sub"><i class="ai-live"></i> Online · ready to help</span></span>
+        <button class="ai-hdr-btn" onclick="startNewChat(event)" title="New chat">+ New</button>
+        <button class="ai-hdr-btn" id="ai-chat-history-btn" onclick="toggleChatHistory()">History</button>
+        <span style="cursor:pointer; font-size:1.2rem;" onclick="toggleAIChat()">✕</span>
+    </div>
+    <div id="ai-chat-history-list" class="hidden" style="padding: 10px; max-height: 150px; overflow-y: auto;"></div>
+    <div id="ai-chat-body">
+        <div class="ai-msg bot">Hello! 👋 I am your Smart Assistant. I can check stock, analyze sales, or guide you. Try asking "how many products do I have?"
+            <div class="ai-chips">
+                <button type="button" class="ai-chip" onclick="aiQuick('how many products do I have?')">📦 My products</button>
+                <button type="button" class="ai-chip" onclick="aiQuick('how are my sales today?')">💰 Today's sales</button>
+                <button type="button" class="ai-chip" onclick="aiQuick('which products are low on stock?')">⚠️ Low stock</button>
+                <button type="button" class="ai-chip" onclick="aiQuick('what are my top selling products?')">🏆 Top sellers</button>
+            </div>
+        </div>
+    </div>
+    <div id="ai-chat-input-area">
+        <textarea id="ai-chat-input" rows="1" placeholder="Ask about your data..." onkeypress="if(event.key==='Enter' && !event.shiftKey) { event.preventDefault(); sendAIMessage(); }" style="resize:none; overflow-y:hidden;"></textarea>
+        <button id="ai-chat-send" onclick="sendAIMessage()">➤</button>
+    </div>
+</div>
+
+<div id="calc-modal">
+    <div id="calc-box">
+        <input type="text" id="calc-screen" readonly>
+        <div style="display: flex; flex-wrap: wrap;">
+            <button class="calc-btn" onclick="calcPress('7')">7</button>
+            <button class="calc-btn" onclick="calcPress('8')">8</button>
+            <button class="calc-btn" onclick="calcPress('9')">9</button>
+            <button class="calc-btn op" onclick="calcPress('/')">÷</button>
+            <button class="calc-btn" onclick="calcPress('4')">4</button>
+            <button class="calc-btn" onclick="calcPress('5')">5</button>
+            <button class="calc-btn" onclick="calcPress('6')">6</button>
+            <button class="calc-btn op" onclick="calcPress('*')">×</button>
+            <button class="calc-btn" onclick="calcPress('1')">1</button>
+            <button class="calc-btn" onclick="calcPress('2')">2</button>
+            <button class="calc-btn" onclick="calcPress('3')">3</button>
+            <button class="calc-btn op" onclick="calcPress('-')">-</button>
+            <button class="calc-btn" onclick="calcPress('0')">0</button>
+            <button class="calc-btn" onclick="calcPress('.')">.</button>
+            <button class="calc-btn op" onclick="calcPress('=')">=</button>
+            <button class="calc-btn op" onclick="calcPress('+')">+</button>
+            <button class="calc-btn" style="width: 98%; background:#fca5a5;" onclick="calcPress('C')">Clear</button>
+        </div>
+        <button onclick="document.getElementById('calc-modal').style.display='none'" style="width:100%; margin-top:10px; padding:10px; background:#374151; color:white; border-radius:10px;">Close</button>
+    </div>
+</div>
+
+<script>
+// --- CALCULATOR ---
+function openCalculator(e) {
+    if (e) e.preventDefault();
+    var m = document.getElementById('calc-modal');
+    if (m) m.style.display = 'flex';
+}
+window.openCalculator = openCalculator;
+
+function calcPress(val) {
+    var screen = document.getElementById('calc-screen');
+    if (!screen) return;
+    if (val === 'C') { screen.value = ''; return; }
+    if (val === '=') { try { screen.value = eval(screen.value); } catch(e) { screen.value = 'Error'; } return; }
+    screen.value += val;
+}
+window.calcPress = calcPress;
+
+// --- SMART AI ENGINE (PHASE 2) ---
+async function _buildAIContext() {
+    if (typeof db === 'undefined' || !db) return null;
+    try {
+        const [products, batches, sales, sales_items, claims] = await Promise.all([
+            db.products.toArray().catch(() => []),
+            db.batches.toArray().catch(() => []),
+            db.sales.toArray().catch(() => []),
+            db.sales_items.toArray().catch(() => []),
+            db.claims.toArray().catch(() => [])
+        ]);
+
+        const activeSales = sales.filter(s => !s.reversed);
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const isToday = (d) => String(d || '').startsWith(todayStr);
+        
+        // Today's Sales
+        const todaySales = activeSales.filter(s => isToday(s.date));
+        const todayRevenue = todaySales.reduce((sum, s) => sum + parseFloat(s.total || 0), 0);
+        const todayProfit = todaySales.reduce((sum, s) => sum + parseFloat(s.profit || 0), 0);
+        
+        // Today's Items
+        const todayItems = {};
+        sales_items.forEach(si => {
+            const parentSale = activeSales.find(s => s.id === si.sale_id);
+            if (parentSale && isToday(parentSale.date)) {
+                const pid = si.product_id;
+                todayItems[pid] = (todayItems[pid] || 0) + parseInt(si.quantity || 0, 10);
+            }
+        });
+
+        // Today's Purchases & Claims
+        const todayPurchases = batches.filter(b => isToday(b.date) && (b.action === 'added' || b.action === 'added_from_excel' || b.action === 'added_from_import'));
+        const todayClaims = claims.filter(c => isToday(c.created_at));
+
+        const totalRevenue = activeSales.reduce((sum, s) => sum + parseFloat(s.total || 0), 0);
+        const totalProfit = activeSales.reduce((sum, s) => sum + parseFloat(s.profit || 0), 0);
+
+        const slimProducts = products.slice(0, 200).map(p => ({
+            id: p.id, name: p.name, brand: p.brand || '',
+            category: p.category || '', stock: p.stock || 0,
+            selling_price: parseFloat(p.selling_price || 0),
+            cost_price: parseFloat(p.cost_price || 0)
+        }));
+
+        const batchMap = {};
+        batches.forEach(b => {
+            const pid = b.product_id;
+            if (!pid) return;
+            if (!batchMap[pid]) batchMap[pid] = { count: 0, remaining: 0, claimed: 0 };
+            batchMap[pid].count++;
+            batchMap[pid].remaining += parseInt(b.remaining_quantity || 0, 10);
+            batchMap[pid].claimed += parseInt(b.claimed_quantity || 0, 10);
+        });
+        const batchAggregates = Object.entries(batchMap).map(([pid, s]) => ({
+            product_id: parseInt(pid, 10),
+            batch_count: s.count,
+            total_remaining: s.remaining,
+            total_claimed: s.claimed
+        }));
+
+        const qtyByProduct = {};
+        sales_items.forEach(si => {
+            const pid = si.product_id;
+            if (!pid) return;
+            qtyByProduct[pid] = (qtyByProduct[pid] || 0) + parseInt(si.quantity || 0, 10);
+        });
+        const topSellers = Object.entries(qtyByProduct)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 10)
+            .map(([pid, qty]) => {
+                const p = products.find(x => String(x.id) === String(pid));
+                return { name: p ? p.name : ('#' + pid), qty };
+            });
+
+        return {
+            summary: {
+                total_products: products.length,
+                total_batches: batches.length,
+                total_sales: activeSales.length,
+                total_revenue: totalRevenue,
+                total_profit: totalProfit,
+                today_sales_count: todaySales.length,
+                today_revenue: todayRevenue,
+                today_profit: todayProfit,
+                today_purchases_count: todayPurchases.length,
+                today_claims_count: todayClaims.length,
+                today_items: Object.keys(todayItems).map(pid => {
+                    const p = products.find(x => String(x.id) === String(pid));
+                    return { name: p ? p.name : 'Unknown', qty: todayItems[pid] };
+                })
+            },
+            products: slimProducts,
+            batch_aggregates: batchAggregates,
+            top_sellers: topSellers
+        };
+    } catch (e) {
+        console.warn('[ai] buildAIContext failed:', e);
+        return null;
+    }
+}
+
+function _aiHistoryKey() {
+    try {
+        var u = JSON.parse(localStorage.getItem('ox_shell_user') || 'null');
+        if (!u) u = JSON.parse(localStorage.getItem('ox_user') || 'null');
+        if (u && u.id != null) return 'ox_ai_history_u' + String(u.id);
+        if (u && u.username) return 'ox_ai_history_' + String(u.username).toLowerCase();
+    } catch (e) {}
+    return 'ox_ai_history_anon';
+}
+function _aiAdviceKey() {
+    return _aiHistoryKey().replace('ox_ai_history', 'ox_ai_advice');
+}
+window.__aiHistoryKey = _aiHistoryKey;
+window.__aiAdviceKey = _aiAdviceKey;
+
+const OX_AI = {
+    chatHistory: JSON.parse(localStorage.getItem(_aiHistoryKey()) || '[]'),
+    currentChatId: Date.now(),
+    adviceCount: 0,
+
+    // Initialize AI, load history, and run background advice
+    init: function() {
+        this._refreshHistory();
+        this.loadChat(this.currentChatId);
+        // PHASE4 — proactive AI alerts disabled; stock alerts via Notifications
+    },
+
+    _refreshHistory: function() {
+        try {
+            this.chatHistory = JSON.parse(localStorage.getItem(_aiHistoryKey()) || '[]');
+        } catch (e) { this.chatHistory = []; }
+        this.currentChatId = Date.now();
+    },
+
+    // Format markdown-like bold text
+    formatText: function(text) {
+        return text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
+    },
+
+    // Add message to UI and history
+    addMessage: function(role, text) {
+        const body = document.getElementById('ai-chat-body');
+        if (body) {
+            body.innerHTML += `<div class="ai-msg ${role}">${this.formatText(text)}</div>`;
+            body.scrollTop = body.scrollHeight;
+        }
+        
+        let chat = this.chatHistory.find(c => c.id === this.currentChatId);
+        if (!chat) {
+            chat = { id: this.currentChatId, title: text.substring(0, 20) + '...', messages: [] };
+            this.chatHistory.push(chat);
+        }
+        chat.messages.push({ role: role, text: text });
+        localStorage.setItem(_aiHistoryKey(), JSON.stringify(this.chatHistory));
+    },
+
+    // Process user input
+    processQuery: async function(text) {
+        const lower = text.toLowerCase();
+        
+        // 1. Navigation Intents
+        if (lower.includes('open ') || lower.includes('go to ') || lower.includes('navigate to ')) {
+            if (lower.includes('dashboard') || lower.includes('home')) return this.navigate('dashboard');
+            if (lower.includes('product')) return this.navigate('products');
+            if (lower.includes('sale')) return this.navigate('sales');
+            if (lower.includes('purchase')) return this.navigate('purchases');
+            if (lower.includes('claim')) return this.navigate('claims');
+            if (lower.includes('settings')) return this.navigate('settings');
+        }
+
+        // 2. Price / Stock Lookup
+        if (lower.includes('price') || lower.includes('stock') || lower.includes('find') || lower.includes('how much')) {
+            let term = lower.replace('what is the price of', '')
+                            .replace('how much is', '')
+                            .replace('find', '')
+                            .replace('stock of', '')
+                            .replace('in purchases', '')
+                            .replace('in products', '')
+                            .replace('?', '').trim();
+            
+            if (term.length > 2 && typeof db !== 'undefined' && db) {
+                try {
+                    const products = await db.products.toArray();
+                    const match = products.find(p => 
+                        (p.name && p.name.toLowerCase().includes(term)) || 
+                        (p.brand && p.brand.toLowerCase().includes(term))
+                    );
+                    
+                    if (match) {
+                        let reply = `I found **${match.name}** (${match.brand || 'No brand'}).\n`;
+                        reply += `💰 Price: **₵${match.selling_price}**\n`;
+                        reply += `📦 Stock: **${match.stock || 0}** left.`;
+                        
+                        if (lower.includes('purchase') || lower.includes('buy')) {
+                            reply += `\n\n*Tip: You can restock this item in the Purchases page.*`;
+                        }
+                        return reply;
+                    } else {
+                        return `I searched your inventory but couldn't find any product matching "${term}".`;
+                    }
+                } catch (e) { console.warn(e); }
+            }
+        }
+
+        // 3. Batch Lookup
+        if (lower.includes('batch ')) {
+            const match = lower.match(/batch\s+(\d+)/);
+            if (match && match[1] && typeof db !== 'undefined' && db) {
+                const batchId = match[1];
+                try {
+                    const batches = await db.batches.toArray();
+                    const batch = batches.find(b => b.id == batchId || b.batch_id == batchId);
+                    if (batch) {
+                        return `📦 **Batch #${batchId}**\nProduct: ${batch.name || 'Unknown'}\nStatus: ${batch.remaining_quantity > 0 ? 'In Stock' : 'Depleted'}\nRemaining: **${batch.remaining_quantity}**\nClaimed: ${batch.claimed_quantity}\nSelling Price: ₵${batch.selling_price}`;
+                    }
+                } catch (e) {}
+            }
+        }
+
+        // 4. General Analytics (Fallback)
+        try {
+            if (typeof db !== 'undefined' && db) {
+                if (lower.includes('batch') || lower.includes('batches')) {
+                    const count = await db.batches.count();
+                    return `Currently, you have **${count}** batches in your inventory.`;
+                } else if (lower.includes('product')) {
+                    const count = await db.products.count();
+                    return `Currently, you have **${count}** products registered in your system.`;
+                } else if (lower.includes('sales') || lower.includes('profit')) {
+                    const sales = await db.sales.toArray();
+                    const total = sales.reduce((s, x) => s + (x.total || 0), 0);
+                    return `You have recorded **${sales.length}** sales, totaling **₵${total.toFixed(2)}**.`;
+                }
+            }
+        } catch (e) {}
+
+        // 5. Greetings / Default
+        if (lower.includes('hello') || lower.includes('hi') || lower.includes('hey')) {
+            return "Hello! 👋 How can I help you manage your store today? You can ask me to 'find MTN broadband', 'open products', or 'what should I buy?'.";
+        }
+
+        return "I'm your Smart POS Assistant. I can check stock, analyze sales, or navigate the app. Try asking: 'find iPhone 12', 'open dashboard', or 'what should I buy?'.";
+    },
+
+    // Navigation helper
+    navigate: function(view) {
+        // 1. Offline Shell Navigation
+        if (typeof switchView === 'function') {
+            try {
+                switchView(view);
+                return `🚀 Navigating to the **${view}** page.`;
+            } catch (e) {}
+        }
+        
+        // 2. Online Base Navigation
+        const routes = {
+            dashboard: '/',
+            products: '/products',
+            sales: '/sales',
+            purchases: '/purchases',
+            claims: '/claims',
+            settings: '/settings'
+        };
+        if (routes[view]) {
+            setTimeout(() => window.location.href = routes[view], 800);
+            return `🚀 Taking you to the **${view}** page...`;
+        }
+        return `I couldn't find the page "${view}".`;
+    },
+
+    // Run background analysis for proactive advice
+    runBackgroundAdvice: async function() {
+        if (typeof db === 'undefined' || !db) return;
+        
+        try {
+            // Wait a few seconds for data to load before analyzing
+            await new Promise(r => setTimeout(r, 3000));
+            
+            const products = await db.products.toArray();
+            const sales = await db.sales.toArray();
+            const batches = await db.batches.toArray();
+
+            if (!products.length || !sales.length) return;
+
+            // Find top selling products
+            const salesItems = await db.sales_items.toArray();
+            const qtyMap = {};
+            salesItems.forEach(item => {
+                if (item.product_id) qtyMap[item.product_id] = (qtyMap[item.product_id] || 0) + (item.quantity || 0);
+            });
+
+            const topProductId = Object.keys(qtyMap).sort((a, b) => qtyMap[b] - qtyMap[a])[0];
+            
+            if (topProductId) {
+                const product = products.find(p => p.id == topProductId);
+                if (product && product.stock < 10) {
+                    const msg = `⚠️ **Stock Alert**: **${product.name}** is your top seller but you only have **${product.stock}** left! Consider restocking.`;
+                    this.triggerAdviceBadge(msg);
+                }
+            }
+        } catch (e) {
+            console.warn('[AI Advice] Background analysis failed:', e);
+        }
+    },
+
+    // Show badge and store advice
+    triggerAdviceBadge: function(message) {
+        // PHASE4 — AI proactive alerts disabled; stock alerts via Notifications
+        return;
+    },
+
+    // Load a specific chat
+    loadChat: function(id) {
+        this.currentChatId = id;
+        const list = document.getElementById('ai-chat-history-list');
+        if (list) list.classList.add('hidden');
+        
+        const chat = this.chatHistory.find(c => c.id === id) || { id: id, title: 'New Chat', messages: [] };
+        const body = document.getElementById('ai-chat-body');
+        if (!body) return;
+        
+        if (chat.messages.length === 0) {
+            body.innerHTML = `<div class="ai-msg bot">Hello! 👋 I am your Smart Assistant. I can check stock, navigate pages, or guide you. Try asking "what should I buy?"
+                <div class="ai-chips">
+                    <button type="button" class="ai-chip" onclick="aiQuick('how many products do I have?')">📦 My products</button>
+                    <button type="button" class="ai-chip" onclick="aiQuick('how are my sales today?')">💰 Today's sales</button>
+                    <button type="button" class="ai-chip" onclick="aiQuick('which products are low on stock?')">⚠️ Low stock</button>
+                    <button type="button" class="ai-chip" onclick="aiQuick('what are my top selling products?')">🏆 Top sellers</button>
+                </div></div>`;
+        } else {
+            body.innerHTML = chat.messages.map(m => `<div class="ai-msg ${m.role}">${this.formatText(m.text)}</div>`).join('');
+        }
+        
+        // Append unread advice
+        const adviceHistory = JSON.parse(localStorage.getItem(_aiAdviceKey()) || '[]');
+        if (adviceHistory.length > 0) {
+            adviceHistory.forEach(adv => {
+                body.innerHTML += `<div class="ai-msg bot" style="background:#fef3c7; color:#92400e; border:1px solid #fde68a;">${this.formatText(adv.text)}</div>`;
+            });
+            localStorage.removeItem(_aiAdviceKey()); // Clear after showing
+        }
+        
+        body.scrollTop = body.scrollHeight;
+    },
+
+    // Toggle Chat Window
+    toggleChat: function() {
+        const w = document.getElementById('ai-chat-window');
+        if (!w) return;
+        const isOpening = w.style.display !== 'flex';
+        w.style.display = isOpening ? 'flex' : 'none';
+        
+        if (isOpening) {
+            this.loadChat(this.currentChatId);
+            try { if (window.oxAiBubbleHide) window.oxAiBubbleHide(); } catch (e) {}
+            // Reset badge when opened
+            this.adviceCount = 0;
+            const badge = document.getElementById('ai-badge');
+            if (badge) badge.style.display = 'none';
+            
+            setTimeout(() => {
+                const inp = document.getElementById('ai-chat-input');
+                if (inp) inp.focus();
+            }, 100);
+        }
+    },
+
+    // Start New Chat
+    startNewChat: function(e) {
+        if (e) e.stopPropagation();
+        this.currentChatId = Date.now();
+        this.loadChat(this.currentChatId);
+        const list = document.getElementById('ai-chat-history-list');
+        if (list) list.classList.add('hidden');
+        const inp = document.getElementById('ai-chat-input');
+        if (inp) { inp.value = ''; inp.focus(); }
+    },
+
+    // Toggle History list
+    toggleHistory: function() {
+        const list = document.getElementById('ai-chat-history-list');
+        if (!list) return;
+        if (list.classList.contains('hidden')) {
+            if (this.chatHistory.length === 0) {
+                list.innerHTML = '<div style="padding:5px;color:#666;font-size:12px;">No previous chats.</div>';
+            } else {
+                list.innerHTML = this.chatHistory.map(c => `<div style="cursor:pointer; padding:5px; border-bottom:1px solid #ddd; font-size:13px;" onclick="OX_AI.loadChat(${c.id})">${c.title}</div>`).join('');
+            }
+            list.classList.remove('hidden');
+        } else {
+            list.classList.add('hidden');
+        }
+    },
+
+    // Send Message
+    sendMessage: async function() {
+        const inp = document.getElementById('ai-chat-input');
+        if(inp) { inp.style.height = 'auto'; inp.style.height = '36px'; }
+        const input = document.getElementById('ai-chat-input');
+        const text = input.value.trim();
+        if (!text) return;
+        input.value = '';
+
+        this.addMessage('user', text);
+
+        // Show typing indicator
+        const body = document.getElementById('ai-chat-body');
+        const typingId = 'typing-' + Date.now();
+        if (body) {
+            body.innerHTML += `<div class="ai-msg bot" id="${typingId}">...</div>`;
+            body.scrollTop = body.scrollHeight;
+        }
+
+        try {
+            const _ctx = await _buildAIContext();
+            const res = await fetch('/api/ai/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({ message: text, context: _ctx })
+            });
+            const data = await res.json();
+            let reply = data.success ? data.reply : "I couldn't process that right now.";
+
+            if (reply.includes('[NAVIGATE:')) {
+                const match = reply.match(/\[NAVIGATE:([^\]]+)\]/);
+                if (match && match[1]) {
+                    const page = match[1].trim();
+                    reply = reply.replace(match[0], '').trim();
+                    setTimeout(() => {
+                        const routes = {
+                            dashboard: '/', products: '/products', sales: '/sales',
+                            purchases: '/purchases', claims: '/claims',
+                            settings: '/settings', 'today-sales': '/today-sales',
+                            analytics: '/analytics', archive: '/archive',
+                            logs: '/logs', activities: '/activities',
+                            'admin/users': '/admin/users'
+                        };
+                        window.location.href = routes[page] || ('/' + page);
+                    }, 500);
+                }
+            }
+
+            const typingEl = document.getElementById(typingId);
+            if (typingEl) typingEl.remove();
+            this.addMessage('bot', reply);
+        } catch (e) {
+            const typingEl = document.getElementById(typingId);
+            if (typingEl) typingEl.remove();
+            this.addMessage('bot', 'Network error - could not reach the AI server. Please try again.');
+        }
+    }
+};
+
+// Global bindings for HTML onclick
+window.toggleAIChat = () => OX_AI.toggleChat();
+window.startNewChat = (e) => OX_AI.startNewChat(e);
+window.toggleChatHistory = () => OX_AI.toggleHistory();
+window.sendAIMessage = () => OX_AI.sendMessage();
+window.aiQuick = function (t) {
+    var i = document.getElementById('ai-chat-input');
+    if (i) i.value = t;
+    OX_AI.sendMessage();
+};
+
+// Boot AI
+document.addEventListener('DOMContentLoaded', () => OX_AI.init());
+</script>
+
+<!-- ============================================================ -->
+<!-- AI_CHAT_DRAG_V2 — draggable chat window + keyboard escape     -->
+<!-- ============================================================ -->
+<script>
+(function () {
+    'use strict';
+    if (window.__AI_DRAG_V2) return;
+    window.__AI_DRAG_V2 = true;
+
+    var POS_KEY = 'ox_ai_win_pos_v2';
+
+    function initDrag() {
+        var win = document.getElementById('ai-chat-window');
+        var hdr = document.getElementById('ai-chat-header');
+        if (!win || !hdr) return;
+
+        var dragging = false, moved = false;
+        var sx = 0, sy = 0, sl = 0, st = 0;
+
+        function pt(e) { return e.touches ? e.touches[0] : e; }
+
+        function down(e) {
+            if (e.target.closest('button')) return;      // don't drag when tapping buttons
+            if (e.target.id === 'ai-chat-history-btn') return;
+            var p = pt(e); if (!p) return;
+
+            // Pin window to current pixel coords
+            var r = win.getBoundingClientRect();
+            win.style.left   = r.left + 'px';
+            win.style.top    = r.top + 'px';
+            win.style.right  = 'auto';
+            win.style.bottom = 'auto';
+            win.style.position = 'fixed';
+
+            sx = p.clientX; sy = p.clientY;
+            sl = r.left;    st = r.top;
+            dragging = true; moved = false;
+            hdr.style.cursor = 'grabbing';
+            var handle = document.getElementById('ai-chat-drag-handle');
+            if (handle) handle.style.cursor = 'grabbing';
+        }
+
+        function move(e) {
+            if (!dragging) return;
+            var p = pt(e); if (!p) return;
+            var dx = p.clientX - sx, dy = p.clientY - sy;
+            if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+            if (!moved) return;
+
+            var w = win.offsetWidth, h = win.offsetHeight;
+            var nl = Math.min(Math.max(8, sl + dx), window.innerWidth  - w - 8);
+            var nt = Math.min(Math.max(8, st + dy), window.innerHeight - h - 8);
+            win.style.left = nl + 'px';
+            win.style.top  = nt + 'px';
+            if (e.cancelable) e.preventDefault();
+        }
+
+        function up() {
+            if (!dragging) return;
+            dragging = false;
+            hdr.style.cursor = 'grab';
+            var handle = document.getElementById('ai-chat-drag-handle');
+            if (handle) handle.style.cursor = 'grab';
+            if (moved) {
+                try {
+                    // PHASE-C -- size persistence
+                    localStorage.setItem(POS_KEY, JSON.stringify({
+                        left: win.style.left, top: win.style.top,
+                        width: win.offsetWidth, height: win.offsetHeight
+                    }));
+                } catch (e) {}
+            }
+        }
+
+        hdr.addEventListener('mousedown', down);
+        hdr.addEventListener('touchstart', down, { passive: true });
+        document.addEventListener('mousemove', move, { passive: false });
+        document.addEventListener('touchmove', move, { passive: false });
+        document.addEventListener('mouseup', up);
+        document.addEventListener('touchend', up);
+
+        // Restore saved position
+        try {
+            var saved = JSON.parse(localStorage.getItem(POS_KEY) || 'null');
+            if (saved) {
+                if (saved.left && saved.top) {
+                    win.style.left   = saved.left;
+                    win.style.top    = saved.top;
+                    win.style.right  = 'auto';
+                    win.style.bottom = 'auto';
+                    win.style.position = 'fixed';
+                }
+                // PHASE-C -- size persistence
+                if (saved.width) win.style.width = saved.width + 'px';
+                if (saved.height) win.style.height = saved.height + 'px';
+            }
+        } catch (e) {}
+        // PHASE-C -- ResizeObserver saves when user drags corner
+        try {
+            if (window.ResizeObserver) {
+                var _lastSizeB = { w: win.offsetWidth, h: win.offsetHeight };
+                var _roB = new ResizeObserver(function () {
+                    var w = win.offsetWidth, h = win.offsetHeight;
+                    if (w === _lastSizeB.w && h === _lastSizeB.h) return;
+                    _lastSizeB.w = w; _lastSizeB.h = h;
+                    try {
+                        var savedB = JSON.parse(localStorage.getItem(POS_KEY) || 'null') || {};
+                        savedB.width = w; savedB.height = h;
+                        localStorage.setItem(POS_KEY, JSON.stringify(savedB));
+                    } catch (e) {}
+                });
+                _roB.observe(win);
+            }
+        } catch (e) {}
+
+        // Keyboard-aware: when input focused on small screens, lift window
+        var inp = document.getElementById('ai-chat-input');
+        if (inp && window.visualViewport) {
+            inp.addEventListener('focus', function () {
+                setTimeout(function () {
+                    var vv = window.visualViewport;
+                    var r = win.getBoundingClientRect();
+                    var overflowBottom = r.bottom - (vv.height - 12);
+                    if (overflowBottom > 0) {
+                        var newTop = Math.max(8, r.top - overflowBottom);
+                        win.style.top = newTop + 'px';
+                        win.style.left   = r.left + 'px';
+                        win.style.right  = 'auto';
+                        win.style.bottom = 'auto';
+                        win.style.position = 'fixed';
+                    }
+                }, 300);
+            });
+            // Restore on blur
+            inp.addEventListener('blur', function () {
+                setTimeout(function () {
+                    try {
+                        var saved = JSON.parse(localStorage.getItem(POS_KEY) || 'null');
+                        if (saved && saved.left && saved.top) {
+                            win.style.left = saved.left;
+                            win.style.top  = saved.top;
+                        }
+                    } catch (e) {}
+                }, 100);
+            });
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initDrag);
+    } else {
+        setTimeout(initDrag, 50);
+    }
+    setTimeout(initDrag, 500);
+    setTimeout(initDrag, 1500);
+})();
+</script>
+
+<!-- ============================================================ -->
+<!-- TRACKER_V3 (minimal, always-on)                              -->
+<!-- ============================================================ -->
+<button id="ox-tracker-btn" onclick="document.getElementById('ox-tracker-min').classList.toggle('show')">🐞</button>
+<div id="ox-tracker-min">
+  <div class="hdr" onclick="document.getElementById('ox-tracker-min').classList.remove('show')">
+    <span>🐞 Tracker</span>
+    <span style="cursor:pointer;">✕</span>
+  </div>
+  <div id="ox-tracker-lines"></div>
+</div>
+
+<script>
+(function(){
+  if (window.__OX_TRACKER_V3) return;
+  window.__OX_TRACKER_V3 = true;
+  var box = document.getElementById('ox-tracker-lines');
+  if (!box) return;
+  function add(cls, msg) {
+    var d = document.createElement('div');
+    d.className = 'ln ' + (cls || '');
+    var t = new Date();
+    d.textContent = String(t.getHours()).padStart(2,'0') + ':' +
+                    String(t.getMinutes()).padStart(2,'0') + ':' +
+                    String(t.getSeconds()).padStart(2,'0') + ' ' + msg;
+    box.appendChild(d);
+    box.scrollTop = box.scrollHeight;
+    while (box.children.length > 80) box.removeChild(box.firstChild);
+  }
+  window.__oxTrackLog = add;
+
+  // === TRACKER_V3_UPGRADE (Phase 2) ===
+  // XHR tracking
+  try {
+    var _xhrOpen = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function(method, url) {
+      try { add('warn', 'XHR: ' + method + ' ' + url); } catch(e) {}
+      return _xhrOpen.apply(this, arguments);
+    };
+    var _xhrSend = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send = function() {
+      try {
+        var self = this;
+        this.addEventListener('load', function() {
+          try { add(self.status >= 400 ? 'err' : 'ok', 'XHR-DONE: ' + self.status + ' ' + (self.responseURL || '')); } catch(e) {}
+        });
+        this.addEventListener('error', function() {
+          try { add('err', 'XHR-FAIL: ' + (self.responseURL || '')); } catch(e) {}
+        });
+      } catch(e) {}
+      return _xhrSend.apply(this, arguments);
+    };
+  } catch(e) {}
+
+  // Form submits
+  document.addEventListener('submit', function(e) {
+    try {
+      var f = e.target;
+      add('ok', 'FORM: ' + (f.action || location.href) + ' (' + (f.method || 'GET').toUpperCase() + ')');
+    } catch(err) {}
+  }, true);
+
+  // History navigation
+  try {
+    ['pushState', 'replaceState'].forEach(function(fn) {
+      var orig = history[fn];
+      history[fn] = function() {
+        try { add('ok', 'HISTORY.' + fn + ': ' + arguments[2]); } catch(e) {}
+        return orig.apply(this, arguments);
+      };
+    });
+    window.addEventListener('popstate', function() {
+      try { add('ok', 'HISTORY.popstate: ' + location.pathname + location.search); } catch(err) {}
+    });
+  } catch(e) {}
+
+  // Resource load failures (script/link/img)
+  window.addEventListener('error', function(e) {
+    if (e.target && e.target !== window && e.target.tagName && (e.target.tagName === 'SCRIPT' || e.target.tagName === 'LINK' || e.target.tagName === 'IMG')) {
+      try { add('err', 'RESOURCE-FAIL: ' + e.target.tagName + ' ' + (e.target.src || e.target.href || '')); } catch(err) {}
+    }
+  }, true);
+
+  // Online/offline
+  window.addEventListener('online', function() { try { add('ok', 'NET-EVENT: online'); } catch(e) {} });
+  window.addEventListener('offline', function() { try { add('warn', 'NET-EVENT: offline'); } catch(e) {} });
+
+  // Tab visibility
+  document.addEventListener('visibilitychange', function() {
+    try { add('ok', 'VISIBILITY: ' + document.visibilityState); } catch(e) {}
+  });
+
+  // Keyboard shortcut: Ctrl+Shift+T toggles the tracker panel
+  document.addEventListener('keydown', function(e) {
+    if (e.ctrlKey && e.shiftKey && (e.key === 'T' || e.key === 't')) {
+      var panel = document.getElementById('ox-tracker-min');
+      if (panel) panel.classList.toggle('show');
+    }
+  });
+
+  add('ok', 'Tracker V3 UPGRADE armed: XHR + forms + history + resources + visibility');
+  // === END TRACKER_V3_UPGRADE ===
+
+
+  // TRACKER_UPGRADE_V1 — See EVERYTHING
+  window.addEventListener('error', function(e) {
+    add('err', 'ERROR: ' + (e.message || 'unknown') + ' @ ' + (e.filename || '') + ':' + (e.lineno || '?'));
+
+  });
+  window.addEventListener('unhandledrejection', function(e) {
+    add('err', 'PROMISE: ' + (e.reason && e.reason.message || e.reason || 'unknown'));
+
+  });
+
+  var _cerr = console.error;
+  console.error = function() {
+    try { add('err', 'console.error: ' + Array.from(arguments).map(function(a){ try { return typeof a === 'string' ? a : JSON.stringify(a); } catch(e) { return String(a); } }).join(' ')); } catch(e) {}
+    return _cerr.apply(console, arguments);
+  };
+  var _cwarn = console.warn;
+  console.warn = function() {
+    try { add('warn', Array.from(arguments).map(function(a){ try { return typeof a === 'string' ? a : JSON.stringify(a); } catch(e) { return String(a); } }).join(' ')); } catch(e) {}
+    return _cwarn.apply(console, arguments);
+  };
+  var _clog = console.log;
+  console.log = function() {
+    try { add('ok', 'LOG: ' + Array.from(arguments).map(function(a){ try { return typeof a === 'string' ? a : JSON.stringify(a); } catch(e) { return String(a); } }).join(' ')); } catch(e) {}
+    return _clog.apply(console, arguments);
+  };
+
+  // Log fetch requests
+  var _cfetch = window.fetch;
+  window.fetch = function() {
+    try {
+      var url = typeof arguments[0] === 'string' ? arguments[0] : (arguments[0] && arguments[0].url);
+      var method = (arguments[1] && arguments[1].method) || 'GET';
+      if (url && url.indexOf('sw.js') === -1) {
+        add('warn', 'NET: ' + method + ' ' + url);
+      }
+    } catch(e) {}
+    return _cfetch.apply(this, arguments);
+  };
+
+  // Log navigation clicks
+  document.addEventListener('click', function(e) {
+    var a = e.target.closest('a');
+    if (a && a.href && a.href.indexOf('javascript') === -1) {
+      add('ok', 'NAV: ' + a.getAttribute('href'));
+    }
+  });
+
+  add('ok', '✓ Tracker V3 armed — watching for JS errors, network, and actions');
+})();
+</script>
+
+<!-- ============================================================ -->
+<!-- DRAG_HANDLERS_V2 — draggable AI + Tracker buttons            -->
+<!-- with position persistence across reloads                     -->
+<!-- ============================================================ -->
+<script>
+(function() {
+  'use strict';
+  if (window.__OX_DRAG_INIT_V2) return;
+  window.__OX_DRAG_INIT_V2 = true;
+
+  function makeDraggable(el, storageKey) {
+    if (!el || el.dataset.draggable) return;
+    el.dataset.draggable = '1';
+    el.style.touchAction = 'none';
+    el.style.cursor = 'grab';
+
+    // Restore saved position
+    try {
+      var saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
+      if (saved && saved.left && saved.top) {
+        el.style.left   = saved.left;
+        el.style.top    = saved.top;
+        el.style.right  = 'auto';
+        el.style.bottom = 'auto';
+        el.style.position = 'fixed';
+      }
+    } catch (e) {}
+
+    let dragging = false, moved = false;
+    let startX = 0, startY = 0, startL = 0, startT = 0;
+
+    function pt(e) { return e.touches ? e.touches[0] : e; }
+
+    function onDown(e) {
+      const p = pt(e); if (!p) return;
+      dragging = true; moved = false;
+      startX = p.clientX; startY = p.clientY;
+      const r = el.getBoundingClientRect();
+      startL = r.left; startT = r.top;
+      el.style.transition = 'none';
+      el.style.cursor = 'grabbing';
+    }
+
+    function onMove(e) {
+      if (!dragging) return;
+      const p = pt(e); if (!p) return;
+      const dx = p.clientX - startX;
+      const dy = p.clientY - startY;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
+      if (!moved) return;
+      if (e.cancelable) e.preventDefault();
+
+      const W = window.innerWidth, H = window.innerHeight;
+      const w = el.offsetWidth, h = el.offsetHeight;
+      const nl = Math.max(4, Math.min(W - w - 4, startL + dx));
+      const nt = Math.max(4, Math.min(H - h - 4, startT + dy));
+      el.style.left = nl + 'px';
+      el.style.top = nt + 'px';
+      el.style.right = 'auto';
+      el.style.bottom = 'auto';
+    }
+
+    function onUp() {
+      if (!dragging) return;
+      dragging = false;
+      el.style.cursor = 'grab';
+      el.style.transition = '';
+      if (moved) {
+        const r = el.getBoundingClientRect();
+        const W = window.innerWidth;
+        // Snap to nearest side
+        const snapL = (r.left + r.width / 2 < W / 2) ? 8 : (W - r.width - 8);
+        el.style.transition = 'left 0.2s ease';
+        el.style.left = snapL + 'px';
+        el.style.right = 'auto';
+        // Persist
+        try {
+          localStorage.setItem(storageKey, JSON.stringify({
+            left: snapL + 'px',
+            top:  el.style.top
+          }));
+        } catch (e) {}
+        setTimeout(function() { el.style.transition = ''; }, 250);
+      }
+    }
+
+    el.addEventListener('mousedown', onDown);
+    document.addEventListener('mousemove', onMove, {passive: false});
+    document.addEventListener('mouseup', onUp);
+    el.addEventListener('touchstart', onDown, {passive: true});
+    document.addEventListener('touchmove', onMove, {passive: false});
+    document.addEventListener('touchend', onUp);
+
+    // Block click that follows a drag
+    el.addEventListener('click', function(e) {
+      if (moved) { e.stopImmediatePropagation(); e.preventDefault(); moved = false; }
+    }, true);
+  }
+
+  function init() {
+    makeDraggable(document.getElementById('ai-assistant-btn'), 'ox_ai_btn_pos_v2');
+    makeDraggable(document.getElementById('ox-tracker-btn'),   'ox_tracker_btn_pos_v2');
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else { setTimeout(init, 100); }
+  setTimeout(init, 800);
+  setTimeout(init, 1500);
+})();
+</script>
+
+
+<!-- ============================================================ -->
+<!-- AI_BUBBLE_V1 — "thought" greeting that follows the AI icon   -->
+<!-- ============================================================ -->
+<script>
+(function () {
+    'use strict';
+    var btn = document.getElementById('ai-assistant-btn');
+    var bub = document.getElementById('ai-bubble');
+    if (!btn || !bub) return;
+
+    var KEY = 'ox_ai_bubble_seen';
+    var AUTO_MS = 15000;      // auto-dismiss after 15 s
+    var GAP = 36;             // room for the trailing thought dots
+    var visible = false, timer = null, raf = null;
+
+    function greeting() {
+        var h = new Date().getHours();
+        return h < 12 ? 'Good morning' : (h < 17 ? 'Good afternoon' : 'Good evening');
+    }
+
+    function place() {
+        if (!visible) return;
+        var r = btn.getBoundingClientRect();
+        var W = window.innerWidth, H = window.innerHeight;
+        var bw = bub.offsetWidth, bh = bub.offsetHeight;
+        var above = r.top >= (bh + GAP + 8) || r.top > (H - r.bottom);
+        var alignRight = (r.left + r.width / 2) > W / 2;
+        var desired = alignRight ? (r.right - bw) : r.left;
+        desired = Math.max(8, Math.min(W - bw - 8, desired));
+        bub.style.left = (desired - r.left) + 'px';
+        bub.style.right = 'auto';
+        if (above) { bub.style.bottom = (r.height + GAP) + 'px'; bub.style.top = 'auto'; }
+        else       { bub.style.top = (r.height + GAP) + 'px'; bub.style.bottom = 'auto'; }
+        bub.classList.toggle('below', !above);
+        var cx = r.left + r.width / 2 - desired;
+        cx = Math.max(24, Math.min(bw - 24, cx));
+        bub.style.setProperty('--tail-x', cx + 'px');
+    }
+    function schedulePlace() {
+        if (!visible) return;
+        if (raf) cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(place);
+    }
+
+    function show() {
+        if (visible) return;
+        var chat = document.getElementById('ai-chat-window');
+        if (chat && chat.style.display === 'flex') return;
+        var name = bub.getAttribute('data-user') || '';
+        var t = document.getElementById('aiBubbleTitle');
+        var x = document.getElementById('aiBubbleText');
+        if (t) t.textContent = greeting() + (name ? ', ' + name : '') + '!';
+        if (x) x.textContent = "I'm your AI assistant — I'm here and ready to help with stock, sales and quick navigation.";
+        visible = true;
+        place();
+        bub.classList.add('show');
+        btn.classList.add('ai-attn');
+        var bar = document.getElementById('aiBubbleBar');
+        if (bar) { bar.style.animation = 'none'; void bar.offsetWidth; bar.style.animation = 'aiBubbleBar ' + AUTO_MS + 'ms linear forwards'; }
+        clearTimeout(timer);
+        timer = setTimeout(hide, AUTO_MS);
+        try { sessionStorage.setItem(KEY, '1'); } catch (e) {}
+    }
+    function hide() {
+        visible = false;
+        clearTimeout(timer);
+        bub.classList.remove('show');
+        btn.classList.remove('ai-attn');
+    }
+
+    window.oxAiBubbleHide = hide;
+    window.oxAiBubbleShow = show;
+    window.oxAiBubbleClose = function (e) {
+        if (e) { e.stopPropagation(); e.preventDefault(); }
+        hide();
+    };
+
+    // Keep the bubble attached while the icon is dragged
+    ['mousemove', 'touchmove'].forEach(function (ev) { document.addEventListener(ev, schedulePlace, { passive: true }); });
+    ['mouseup', 'touchend'].forEach(function (ev) { document.addEventListener(ev, function () { setTimeout(place, 280); }, { passive: true }); });
+
+    // Keep the floating icon inside the screen (phones, rotation, saved desktop positions)
+    function clampBtn() {
+        var r = btn.getBoundingClientRect();
+        var W = window.innerWidth, H = window.innerHeight;
+        var nl = r.left, nt = r.top;
+        if (r.right > W - 4) nl = W - r.width - 8;
+        if (r.left < 4) nl = 8;
+        if (r.bottom > H - 4) nt = H - r.height - 8;
+        if (r.top < 4) nt = 8;
+        if (nl !== r.left || nt !== r.top) {
+            btn.style.left = nl + 'px'; btn.style.top = nt + 'px';
+            btn.style.right = 'auto'; btn.style.bottom = 'auto';
+        }
+    }
+    window.addEventListener('resize', function () { clampBtn(); schedulePlace(); });
+    window.addEventListener('orientationchange', function () { setTimeout(function () { clampBtn(); place(); }, 250); });
+    setTimeout(clampBtn, 1700);
+
+    // Greet the user when the system opens (once per browser session)
+    window.addEventListener('load', function () {
+        setTimeout(function () {
+            var loggedIn = !!document.getElementById('notifBell');
+            var seen = false;
+            try { seen = sessionStorage.getItem(KEY) === '1'; } catch (e) {}
+            if (loggedIn && !seen) show();
+        }, 2200);
+    });
+})();
+</script>
+
+<!-- ============================================================ -->
+<!-- PWA UPDATE SYSTEM                                            -->
+<!--  - registers the service worker                              -->
+<!--  - notices a new deployment (new sw.js => "waiting" worker)  -->
+<!--  - lights the dot on the sidebar link straight away          -->
+<!--  - shows the banner a minute later (Update now -> /update)   -->
+<!--  Bump SW_URL's ?v= number whenever you bump CACHE_NAME in    -->
+<!--  sw.js so browsers fetch the new worker.                     -->
+<!-- ============================================================ -->
+<script>
+(function () {
+    'use strict';
+
+    var SW_URL = '/sw.js?v=10.2.0';
+    var BANNER_DELAY_MS = 60 * 1000;          // banner shows this long after detection
+    var CHECK_EVERY_MS = 5 * 60 * 1000;       // background check interval
+    var FOCUS_CHECK_GAP_MS = 60 * 1000;       // min gap between checks on tab focus
+    var REMIND_AFTER_DISMISS_MS = 15 * 60 * 1000;
+    var DETECT_KEY = 'ox_update_detected_at';
+
+    var reg = null, updateReady = false, lastCheckAt = 0;
+    var bannerTimer = null, remindTimer = null;
+
+    function $(id) { return document.getElementById(id); }
+    function onUpdatePage() { return (location.pathname.replace(/\/+$/, '') || '/') === '/update'; }
+
+    function setLinkState(ready) {
+        var link = $('check-updates-link'), label = $('check-updates-label'), dot = $('update-dot');
+        if (link) link.classList.toggle('has-update', ready);
+        if (dot) dot.classList.toggle('show', ready);
+        if (label) label.textContent = ready ? 'Update available' : 'Check for updates';
+    }
+    function showBanner() {
+        var b = $('pwa-update-banner');
+        if (b && updateReady && !onUpdatePage()) b.classList.add('show');
+    }
+    function hideBanner() {
+        var b = $('pwa-update-banner');
+        if (b) b.classList.remove('show');
+    }
+
+    function markUpdateReady() {
+        var firstTime = !updateReady;
+        updateReady = true;
+        var detectedAt = 0;
+        try { detectedAt = parseInt(localStorage.getItem(DETECT_KEY) || '0', 10) || 0; } catch (e) {}
+        if (!detectedAt) {
+            detectedAt = Date.now();
+            try { localStorage.setItem(DETECT_KEY, String(detectedAt)); } catch (e) {}
+        }
+        setLinkState(true);
+        if (firstTime && window.Notifications && !onUpdatePage()) {
+            try {
+                window.Notifications.add({
+                    id: 'oxUpdate', type: 'info', title: 'Update available',
+                    message: 'A new version is ready. Open the update page when you are ready.',
+                    persistent: true, silent: true,
+                    action: { label: 'Update now', callback: "window.location.href='/update'" }
+                });
+            } catch (e) {}
+        }
+        clearTimeout(bannerTimer);
+        var wait = Math.max(0, BANNER_DELAY_MS - (Date.now() - detectedAt));
+        bannerTimer = setTimeout(showBanner, wait);
+    }
+
+    function clearStaleUpdateState() {
+        updateReady = false;
+        try { localStorage.removeItem(DETECT_KEY); } catch (e) {}
+        try { if (window.Notifications) window.Notifications.remove('oxUpdate'); } catch (e) {}
+        setLinkState(false);
+    }
+
+    window.pwaDismissBanner = function () {
+        hideBanner();
+        clearTimeout(remindTimer);
+        remindTimer = setTimeout(function () { if (updateReady) showBanner(); }, REMIND_AFTER_DISMISS_MS);
+    };
+
+    function silentCheck() {
+        if (!reg || !navigator.onLine) return;
+        lastCheckAt = Date.now();
+        reg.update().catch(function () {});
+    }
+
+    function init() {
+        if (!('serviceWorker' in navigator)) return;
+
+        navigator.serviceWorker.register(SW_URL).then(function (r) {
+            reg = r;
+            console.log('✅ Service Worker registered (' + SW_URL + ')');
+
+            r.addEventListener('updatefound', function () {
+                var nw = r.installing;
+                if (!nw) return;
+                nw.addEventListener('statechange', function () {
+                    if (nw.state === 'installed' && navigator.serviceWorker.controller) markUpdateReady();
+                });
+            });
+
+            if (r.waiting && navigator.serviceWorker.controller) markUpdateReady();
+            else if (!r.installing) clearStaleUpdateState();
+        }).catch(function (err) {
+            console.log('❌ SW registration failed:', err);
+        });
+
+        setInterval(silentCheck, CHECK_EVERY_MS);
+        document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'visible' && Date.now() - lastCheckAt > FOCUS_CHECK_GAP_MS) silentCheck();
+        });
+    }
+
+    init();
+})();
+</script>
+
+<!-- PHASE5_HEADS_UP_V1 -->
+<div id="ox-heads-up-container"></div>
+
+<script>
+// PHASE-GATE-TRACKER
+(function() {
+    const u = JSON.parse(localStorage.getItem('ox_user') || localStorage.getItem('ox_shell_user') || 'null');
+    const uname = u ? String(u.username || '').toLowerCase() : '';
+    if (uname !== 'oxbee') {
+        const btn = document.getElementById('ox-tracker-btn');
+        const min = document.getElementById('ox-tracker-min');
+        if (btn) btn.remove();
+        if (min) min.remove();
+        const style = document.getElementById('ox-tracker-pulse-style');
+        if (style) style.remove();
+    }
+})();
+</script>
+</body>
+</html>
